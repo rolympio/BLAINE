@@ -123,6 +123,9 @@ class Banco:
             if "serie_id" not in colunas:  # bancos da 0.4.0: análises passam a poder pertencer a uma série (multi teste)
                 self._con.execute("ALTER TABLE analises ADD COLUMN serie_id INTEGER")
             self._con.execute("CREATE INDEX IF NOT EXISTS ix_analises_serie ON analises(serie_id)")
+            for col in ("avaliacao", "avaliacao_motivo", "avaliacao_por", "avaliacao_em"):  # avaliação do suspeito pelo operador
+                if col not in colunas:
+                    self._con.execute("ALTER TABLE analises ADD COLUMN %s TEXT NOT NULL DEFAULT ''" % col)
             for k, v in CONFIG_PADRAO.items():
                 self._con.execute("INSERT OR IGNORE INTO config VALUES (?, ?)", (k, v))
             if not self._con.execute("SELECT 1 FROM equipamentos").fetchone():
@@ -407,6 +410,11 @@ class Banco:
         return self._todas(
             "SELECT s.*, (SELECT COUNT(*) FROM analises a WHERE a.serie_id = s.id AND a.excluida = 0) AS n "
             "FROM series s ORDER BY s.id DESC LIMIT ?", (limite,))
+
+    def avaliar_analise(self, id_: int, decisao: str, por: str, motivo: str = "") -> None:
+        """Registra a decisão do operador sobre uma medição suspeita (mantida / retirada / retirada para repetir)."""
+        self._gravar("UPDATE analises SET avaliacao = ?, avaliacao_motivo = ?, avaliacao_por = ?, avaliacao_em = ? WHERE id = ?",
+                     (decisao, motivo[:300], por[:60], agora(), int(id_)))
 
     def excluir_analise(self, id_: int) -> None:
         """Exclusão lógica: a análise some da lista, mas continua no banco."""

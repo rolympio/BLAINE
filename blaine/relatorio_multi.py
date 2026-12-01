@@ -20,6 +20,7 @@ from .relatorio_pdf import CABECALHO_1, CABECALHO_2, CINZA_FAIXA, VERDE_CELULA, 
 
 AZUL = (31, 111, 232)
 AZUL_CLARO = (127, 178, 255)
+AMBAR = (232, 160, 32)
 VERMELHO = (200, 60, 60)
 CINZA_GRADE = (215, 215, 215)
 
@@ -84,6 +85,36 @@ def por_material(analises: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return sorted(saida, key=lambda g: g["material"])
 
 
+LIMITE_DESVIO_MEDIANA = 0.10  # Blaine a mais de 10 % da mediana da série
+LIMITE_CV_TEMPOS = 2.0        # repetições de tempo com CV acima de 2 %
+DECISOES = {"manter": "mantida", "retirar": "retirada", "repetir": "retirada para repetir"}
+
+
+def suspeitas(analises: List[Dict[str, Any]]) -> Dict[int, List[str]]:
+    """Motivos de suspeita de cada análise do conjunto (avisos da medição, recusa, valor fora do conjunto)."""
+    validos = sorted(float(a["blaine"]) for a in analises if a.get("blaine") is not None)
+    mediana = None
+    if len(validos) >= 3:
+        k = len(validos) // 2
+        mediana = validos[k] if len(validos) % 2 else (validos[k - 1] + validos[k]) / 2
+    saida: Dict[int, List[str]] = {}
+    for a in analises:
+        m = [x for x in (a.get("avisos") or "").split(" | ") if x]
+        if a.get("blaine") is None:
+            m.append("medição recusada (sem resultado)")
+        elif mediana:
+            desvio = (a["blaine"] - mediana) / mediana
+            if abs(desvio) > LIMITE_DESVIO_MEDIANA:
+                m.append("Blaine %s difere %+.0f%% da mediana da série (%s)" % (
+                    _n(a["blaine"], 0), 100 * desvio, _n(mediana, 0)))
+        cv = resumo_amostra(a)["tempo_cv_pct"]
+        if cv is not None and cv > LIMITE_CV_TEMPOS:
+            m.append("tempos das repetições com CV de %s%%" % _n(cv, 2))
+        if m:
+            saida[a["id"]] = m
+    return saida
+
+
 def montar(banco: Banco, ids: Optional[List[int]] = None, serie_id: Optional[int] = None,
            titulo: str = "", observacao: str = "") -> Dict[str, Any]:
     """Dados do relatório combinado (a interface desenha a prévia com eles)."""
@@ -96,9 +127,16 @@ def montar(banco: Banco, ids: Optional[List[int]] = None, serie_id: Optional[int
         analises = banco.analises_por_ids(ids or [])
     if not analises:
         raise ValueError("Nenhuma análise para o relatório combinado. Meça amostras na série ou marque testes no Histórico.")
-    for a in analises:
+    retiradas = [a for a in analises if (a.get("avaliacao") or "").startswith("retirada")]
+    analises = [a for a in analises if a not in retiradas]
+    if not analises:
+        raise ValueError("Todas as amostras foram retiradas pelo operador: não há o que relatar.")
+    motivos = suspeitas(analises)
+    for a in analises + retiradas:
         a.update(resumo_amostra(a))
+        a["suspeita"] = motivos.get(a["id"]) or ([a["avaliacao_motivo"]] if a.get("avaliacao_motivo") else [])
     return {"titulo": titulo or "Relatório combinado (%d amostras)" % len(analises), "observacao": observacao,
+            "retiradas": retiradas,
             "serie": {k: serie[k] for k in ("id", "nome", "observacao", "criado_em", "encerrada_em")} if serie else None,
             "analises": analises, "estatisticas": estatisticas(analises), "por_material": por_material(analises)}
 
@@ -110,7 +148,7 @@ def hash_conjunto(dados: Dict[str, Any]) -> str:
 
 
 def _rotulo(a: Dict[str, Any], i: int) -> str:
-    return "%d. %s" % (i + 1, a.get("nome") or "registro %s" % a["id"])
+    return "%d. %s%s" % (i + 1, a.get("nome") or "registro %s" % a["id"], " (*)" if a.get("suspeita") else "")
 
 
 def _passo_bonito(intervalo: float, divisoes: int = 5) -> float:
@@ -294,7 +332,7 @@ def gerar_pdf(banco: Banco, dados: Dict[str, Any], destino: str) -> str:
             pdf.cell(40, 3.6, texto("medição recusada"))
             continue
         bw = w * a["blaine"] / escala_max
-        pdf.set_fill_color(*AZUL)
+        pdf.set_fill_color(*(AMBAR if a.get("suspeita") else AZUL))
         pdf.rect(x0, y + passo_linha * 0.18, bw, passo_linha * 0.64, style="F")
         pdf.set_font(familia, "B", 7)
         pdf.set_xy(x0 + bw + 1, y + (passo_linha - 3.6) / 2)
@@ -382,7 +420,7 @@ def gerar_pdf(banco: Banco, dados: Dict[str, Any], destino: str) -> str:
     faixa("RESULTADOS POR AMOSTRA", 20)
     corpo = []
     for i, a in enumerate(analises):
-        corpo.append([str(i + 1), a.get("nome") or "—", a.get("tipo") or "", _data(a.get("data"))[:10],
+        corpo.append([str(i + 1), (a.get("nome") or "—") + (" (*)" if a.get("suspeita") else ""), a.get("tipo") or "", _data(a.get("data"))[:10],
                       "%s/%s" % (a.get("faixa"), a.get("numero")), _n(a.get("densidade"), 3), _n(a.get("massa_g"), 3),
                       _n(a.get("porosidade"), 4), _n(a.get("temperatura_c"), 1), _n(a.get("tempo_medio_s"), 2),
                       _n(a.get("tempo_cv_pct"), 2), "recusada" if a.get("blaine") is None else _n(a["blaine"], 0)])
@@ -398,12 +436,22 @@ def gerar_pdf(banco: Banco, dados: Dict[str, Any], destino: str) -> str:
                  _n(g["minimo"], 0), _n(g["maximo"], 0)] for g in grupos],
                [46, 20, 24, 24, 20, 24, 24], ["L", "C", "R", "R", "R", "R", "R"])
 
-    avisos = [(i, x) for i, a in enumerate(analises) for x in (a.get("avisos") or "").split(" | ") if x]
-    if avisos:
-        faixa("AVISOS", 10)
-        pdf.set_font(familia, "", 7.6)
-        for i, x in avisos:
-            pdf.multi_cell(0, 4, texto("• %s: %s" % (_rotulo(analises[i], i), x)), new_x="LMARGIN", new_y="NEXT")
+    marcadas = [(_rotulo(a, i), a) for i, a in enumerate(analises) if a.get("suspeita")]
+    marcadas += [("retirada: %s" % (a.get("nome") or "registro %s" % a["id"]), a) for a in dados.get("retiradas") or []]
+    if marcadas:
+        faixa("MEDIÇÕES SUSPEITAS E AVALIAÇÃO DO OPERADOR", 16)
+        tabela(["Amostra", "Motivo da suspeita", "Decisão do operador", "Avaliado por", "Em"],
+               [[r, "; ".join(a.get("suspeita") or []) or "—", a.get("avaliacao") or "não avaliada",
+                 a.get("avaliacao_por") or "—", _data(a.get("avaliacao_em"))[:16] or "—"] for r, a in marcadas],
+               [32, 68, 30, 24, 28], ["L", "L", "C", "C", "C"])
+        pdf.set_font(familia, "", 6.6)
+        pdf.set_text_color(80, 80, 80)
+        pdf.multi_cell(0, 3.4, texto(
+            "(*) medição suspeita: aviso da própria medição, medição recusada, Blaine a mais de %d%% da mediana da série "
+            "ou tempos das repetições com CV acima de %s%%. Barras em laranja no gráfico 1. Amostras retiradas pelo operador "
+            "não entram na estatística." % (round(100 * LIMITE_DESVIO_MEDIANA), _n(LIMITE_CV_TEMPOS, 0))),
+            new_x="LMARGIN", new_y="NEXT")
+        pdf.set_text_color(0, 0, 0)
 
     garantir(30)
     pdf.ln(3)
@@ -467,9 +515,13 @@ def salvar(banco: Banco, dados: Dict[str, Any]) -> Dict[str, str]:
         w = csv.writer(f, delimiter=";")
         w.writerow(["Relatório combinado", dados["titulo"]])
         w.writerow([])
-        w.writerow(["#"] + [t for _, t in COLUNAS] + ["Tempo médio (s)", "CV dos tempos (%)"])
-        for i, a in enumerate(dados["analises"]):
-            extra = [_valor({"x": a.get("tempo_medio_s")}, "x", True), _valor({"x": a.get("tempo_cv_pct")}, "x", True)]
+        w.writerow(["#"] + [t for _, t in COLUNAS] + ["Tempo médio (s)", "CV dos tempos (%)", "Suspeita", "Avaliação do operador",
+                                                       "Avaliado por", "Avaliado em", "No relatório"])
+        for i, a in enumerate(dados["analises"] + (dados.get("retiradas") or [])):
+            extra = [_valor({"x": a.get("tempo_medio_s")}, "x", True), _valor({"x": a.get("tempo_cv_pct")}, "x", True),
+                     "; ".join(a.get("suspeita") or []), a.get("avaliacao") or ("não avaliada" if a.get("suspeita") else ""),
+                     a.get("avaliacao_por") or "", a.get("avaliacao_em") or "",
+                     "não (retirada)" if i >= len(dados["analises"]) else "sim"]
             w.writerow([i + 1] + [_valor(a, c, True) for c, _ in COLUNAS] + extra)
         w.writerow([])
         br = lambda v, c=0: "" if v is None else ("%.*f" % (c, v)).replace(".", ",")  # noqa: E731

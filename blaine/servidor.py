@@ -160,9 +160,27 @@ def rotear(est: Estado, metodo: str, rota: str, consulta: Dict[str, str], corpo:
             return b.iniciar_serie(str(corpo.get("nome") or ""), str(corpo.get("observacao") or ""),
                                    b.config().get("operador", ""))
         if rota == "/api/serie/encerrar":
-            serie = b.encerrar_serie(int(corpo.get("id")))
+            from . import relatorio_multi
+            id_ = int(corpo.get("id"))
+            atual = b.serie(id_)
+            if not atual:
+                raise KeyError("série")
+            pendentes = [a for a in atual["analises"] if not a.get("avaliacao")]
+            motivos = relatorio_multi.suspeitas(pendentes)
+            decisoes = {int(d["id"]): d.get("decisao") for d in corpo.get("decisoes") or []}
+            if motivos:
+                faltam = [i for i in motivos if decisoes.get(i) not in relatorio_multi.DECISOES]
+                por = str(corpo.get("confirmado_por") or "").strip()
+                if faltam or not por:
+                    return {"avaliar": [dict(id=a["id"], nome=a["nome"], blaine=a["blaine"], tipo=a["tipo"], motivos=motivos[a["id"]])
+                                        for a in pendentes if a["id"] in motivos]}
+                for i in motivos:
+                    b.avaliar_analise(i, relatorio_multi.DECISOES[decisoes[i]], por, "; ".join(motivos[i]))
+                repetir = [i for i in motivos if decisoes[i] == "repetir"]
+                if repetir:  # a série continua aberta para medir de novo
+                    return {"repetir": [b.analise(i) for i in repetir], "serie": b.serie(id_)}
+            serie = b.encerrar_serie(id_)
             if serie and serie["analises"]:  # gera na hora o relatório combinado e a pasta da série
-                from . import relatorio_multi
                 try:
                     serie["relatorio"] = relatorio_multi.salvar(b, relatorio_multi.montar(b, serie_id=serie["id"]))
                 except Exception as e:  # noqa: BLE001 - a série já está encerrada; o relatório pode ser refeito

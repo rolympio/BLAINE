@@ -1014,7 +1014,7 @@ function desenharMulti(serie) {
   $("multiTitulo").textContent = SERIE.nome;
   $("bMedir").textContent = `Medir amostra ${lista.length + 1} da série`;
   $("multiLista").innerHTML = lista.length ? `<table><tbody>${lista.map((a, i) => `<tr data-id="${a.id}"><td>${i + 1}</td><td>${esc(a.nome || "—")}</td>
-      <td>${esc(a.tipo || "")}</td><td class="n"><b>${a.blaine ?? "recusada"}</b></td></tr>`).join("")}</tbody></table>`
+      <td>${esc(a.tipo || "")}${a.avisos || a.blaine === null ? ' <span class="marca-av" title="' + esc(a.avisos || "medição recusada") + '">suspeita</span>' : ""}${(a.avaliacao || "").startsWith("retirada") ? ' <span class="marca-leg">retirada</span>' : ""}</td><td class="n"><b>${a.blaine ?? "recusada"}</b></td></tr>`).join("")}</tbody></table>`
     : `<div class="vazio" style="padding:10px">Nenhuma amostra medida ainda.</div>`;
   $("bMultiRel").disabled = !lista.length;
 }
@@ -1033,9 +1033,23 @@ $("bMultiEncerrar").addEventListener("click", async () => {
   const b = $("bMultiEncerrar");
   if (b.dataset.confirmar !== "1") { b.dataset.confirmar = "1"; b.textContent = "Confirmar encerramento"; setTimeout(() => { b.dataset.confirmar = ""; b.textContent = "Encerrar série"; }, 4000); return; }
   b.dataset.confirmar = ""; b.textContent = "Encerrar série";
+  encerrarSerie({id: SERIE.id});
+});
+async function encerrarSerie(corpo) {
   msg("multiMsg", "nota", "Encerrando e gerando o relatório da série...");
   let s;
-  try { s = await api("POST", "/api/serie/encerrar", {id: SERIE.id}); } catch (e) { return msg("multiMsg", "erro-msg", e.message); }
+  try { s = await api("POST", "/api/serie/encerrar", corpo); } catch (e) { return msg("multiMsg", "erro-msg", e.message); }
+  if (s.avaliar) { msg("multiMsg", "alerta", `${s.avaliar.length} medição(ões) suspeita(s): avalie antes de encerrar.`); return janelaSuspeitos(corpo.id, s.avaliar); }
+  if (s.repetir) {
+    desenharMulti(s.serie);
+    const a = s.repetir[0], br = (v) => v === null || v === undefined ? "" : String(v).replace(".", ",");
+    $("mFaixa").value = a.faixa; mostrarCalibracaoMedicao();
+    $("mNome").value = a.nome || ""; $("mObs").value = a.observacao || "";
+    $("mMaterial").value = [...$("mMaterial").options].some((o) => o.value === a.tipo) ? a.tipo : "";
+    $("mDens").value = br(a.densidade); $("mMassa").value = br(a.massa_g); atualizarPorosidade();
+    return msg("multiMsg", "alerta", `Série continua aberta. ${s.repetir.length} amostra(s) retirada(s) para repetir: ${s.repetir.map((x) => esc(x.nome)).join(", ")}. `
+      + `Os dados de "${esc(a.nome)}" já estão no formulário: prepare de novo a amostra e meça. Depois encerre a série.`);
+  }
   desenharMulti(null);
   if (s.relatorio) {
     $("multiMsg").innerHTML = `<div class="ok-msg">Série "${esc(s.nome)}" encerrada com ${s.analises.length} amostra(s). Relatório combinado (PDF e CSV) salvo em<br><code>${esc(s.relatorio.pasta)}</code></div>
@@ -1048,7 +1062,29 @@ $("bMultiEncerrar").addEventListener("click", async () => {
   } else {
     msg("multiMsg", "ok-msg", `Série "${s.nome}" encerrada sem amostras.`);
   }
-});
+}
+function janelaSuspeitos(serieId, lista) {
+  $("janela").innerHTML = `<h3 style="margin-top:0;color:var(--alerta)">Medições suspeitas: avaliação do operador</h3>
+    <p class="nota" style="font-size:12.5px;margin-top:0">Antes de gerar o relatório da série, avalie cada medição marcada. A decisão, o seu nome e o horário ficam registrados no relatório e no CSV.</p>
+    ${lista.map((a) => `<div class="cartao" style="margin:8px 0;padding:10px 12px;border-color:rgba(245,184,75,.45)">
+      <div style="display:flex;justify-content:space-between;gap:10px"><b>${esc(a.nome)}</b><span>${a.blaine === null ? "recusada" : num(a.blaine, 0) + " cm²/g"}</span></div>
+      ${a.motivos.map((m) => `<div class="nota" style="color:var(--alerta);margin-top:3px">• ${esc(m)}</div>`).join("")}
+      <div class="filtros" style="margin-top:8px">
+        <label><input type="radio" name="d${a.id}" value="manter"> Manter no relatório (marcada como suspeita)</label>
+        <label><input type="radio" name="d${a.id}" value="retirar"> Retirar do relatório</label>
+        <label><input type="radio" name="d${a.id}" value="repetir"> Repetir a medição</label></div></div>`).join("")}
+    <div class="campo" style="grid-template-columns:150px 1fr"><label>Avaliado por</label><input type="text" id="sAvaliador" maxlength="60" value="${esc($("mOper").value || EST.config.operador || "")}"></div>
+    <div id="sMsg"></div>
+    <div class="botoes"><button class="btn pri" id="sConfirmar">Confirmar avaliação</button><button class="btn" onclick="fecharJanela()">Voltar</button></div>`;
+  $("fundo").classList.add("aberto");
+  $("sConfirmar").addEventListener("click", () => {
+    const decisoes = lista.map((a) => ({id: a.id, decisao: (document.querySelector(`input[name="d${a.id}"]:checked`) || {}).value}));
+    if (decisoes.some((d) => !d.decisao)) return msg("sMsg", "erro-msg", "Escolha uma decisão para cada medição suspeita.");
+    if (!$("sAvaliador").value.trim()) return msg("sMsg", "erro-msg", "Informe quem avaliou.");
+    fecharJanela();
+    encerrarSerie({id: serieId, decisoes, confirmado_por: $("sAvaliador").value.trim()});
+  });
+}
 
 // ---------- seleção no histórico para relatório combinado
 let SELECAO = [], ULTIMA_LISTA = [];
@@ -1131,7 +1167,7 @@ function graficoBarras(lista, media) {
     g += `<text x="${rot - 8}" y="${y + linha / 2 + 4}" font-size="12" text-anchor="end" fill="#111">${esc(rotulo(a, i))}</text>`;
     if (a.blaine === null || a.blaine === undefined) { g += `<text x="${rot + 6}" y="${y + linha / 2 + 4}" font-size="11" fill="#c83c3c">medição recusada</text>`; return; }
     const bw = w * a.blaine / max;
-    g += `<rect x="${rot}" y="${y + linha * 0.18}" width="${bw}" height="${linha * 0.64}" rx="2" fill="#1f6fe8"><title>${esc(rotulo(a, i))}: ${a.blaine} cm²/g</title></rect>
+    g += `<rect x="${rot}" y="${y + linha * 0.18}" width="${bw}" height="${linha * 0.64}" rx="2" fill="${a.suspeita && a.suspeita.length ? "#e8a020" : "#1f6fe8"}"><title>${esc(rotulo(a, i))}: ${a.blaine} cm²/g</title></rect>
       <text x="${rot + bw + 6}" y="${y + linha / 2 + 4}" font-size="11.5" font-weight="700" fill="#111">${num(a.blaine, 0)}</text>`;
   });
   g += `<line x1="${rot}" y1="0" x2="${rot}" y2="${alt}" stroke="#777"/>`;
@@ -1165,7 +1201,7 @@ function graficoTempos(lista) {
   g += `<line x1="${rot}" y1="0" x2="${rot}" y2="${alt}" stroke="#777"/>`;
   return `<svg viewBox="0 -6 ${larg} ${alt + 26}" xmlns="http://www.w3.org/2000/svg" font-family="Arial, sans-serif">${g}</svg>`;
 }
-function rotulo(a, i) { const t = `${i + 1}. ${a.nome || "registro " + a.id}`; return t.length > 30 ? t.slice(0, 29) + "…" : t; }
+function rotulo(a, i) { const t = `${i + 1}. ${a.nome || "registro " + a.id}${a.suspeita && a.suspeita.length ? " (*)" : ""}`; return t.length > 30 ? t.slice(0, 29) + "…" : t; }
 function desenharMultiFolha() {
   const d = multiDados, e = d.estatisticas, lista = d.analises;
   const kv = (pares) => {
@@ -1178,7 +1214,8 @@ function desenharMultiFolha() {
   const cab1 = EST.config.cabecalho_1 || "Diretoria de Pelotização - Gerência Enga. Processo e Sustentabilidade - Planta Piloto da Pelotização";
   const cab2 = EST.config.cabecalho_2 || "Laboratório de Ensaios Físicos - Superfície Específica Blaine";
   let periodo = dataBR(e.data_inicio); if (e.data_fim && e.data_fim !== e.data_inicio) periodo += " a " + dataBR(e.data_fim);
-  const avisos = lista.flatMap((a, i) => (a.avisos ? String(a.avisos).split(" | ") : []).filter(Boolean).map((x) => `${rotulo(a, i)}: ${x}`));
+  const marcadas = lista.map((a, i) => [rotulo(a, i), a]).filter(([, a]) => a.suspeita && a.suspeita.length)
+    .concat((d.retiradas || []).map((a) => ["retirada: " + (a.nome || "registro " + a.id), a]));
   $("folha").innerHTML = `
     <div class="f-cab">${EST.logo ? `<img src="/logo.png?v=${encodeURIComponent(EST.logo)}" alt="">` : `<span class="f-semlogo">logo</span>`}
       <div><div>${esc(cab1)}</div><div>${esc(cab2)}</div></div></div>
@@ -1205,7 +1242,11 @@ function desenharMultiFolha() {
     ${d.por_material.length > 1 ? `<div class="f-faixa">POR MATERIAL</div><table class="tt"><tr><th>Material</th><th>Amostras</th><th>Média</th><th>Desvio padrão</th><th>CV (%)</th><th>Mínimo</th><th>Máximo</th></tr>
       ${d.por_material.map((g) => `<tr><td class="l">${esc(g.material)}</td><td>${g.n}</td><td class="r">${num(g.media, 0)}</td><td class="r">${g.dp === null ? "—" : num(g.dp, 0)}</td>
         <td class="r">${g.cv_pct === null ? "—" : num(g.cv_pct, 2)}</td><td class="r">${num(g.minimo, 0)}</td><td class="r">${num(g.maximo, 0)}</td></tr>`).join("")}</table>` : ""}
-    ${avisos.length ? `<div class="f-faixa">AVISOS</div>${avisos.map((a) => `<p class="f-aviso">• ${esc(a)}</p>`).join("")}` : ""}
+    ${marcadas.length ? `<div class="f-faixa">MEDIÇÕES SUSPEITAS E AVALIAÇÃO DO OPERADOR</div>
+      <table class="tt"><tr><th>Amostra</th><th>Motivo da suspeita</th><th>Decisão do operador</th><th>Avaliado por</th><th>Em</th></tr>
+      ${marcadas.map(([r, a]) => `<tr><td class="l">${esc(r)}</td><td class="l">${esc((a.suspeita || []).join("; ") || "—")}</td><td>${esc(a.avaliacao || "não avaliada")}</td>
+        <td>${esc(a.avaliacao_por || "—")}</td><td>${a.avaliacao_em ? esc(a.avaliacao_em.replace("T", " ").slice(0, 16)) : "—"}</td></tr>`).join("")}</table>
+      <p class="f-metodo" style="margin-top:4px">(*) medição suspeita: aviso da própria medição, medição recusada, Blaine a mais de 10% da mediana da série ou tempos das repetições com CV acima de 2%. Barras em laranja no gráfico 1. Amostras retiradas não entram na estatística.</p>` : ""}
     <p class="f-metodo">Método: cálculo idêntico ao PC-Blaine Star (ZEB), viscosidade do ar pela tabela ASTM C204, Time 0 descartado com 2 ou mais medições e resultado
       arredondado para a dezena de cm²/g. Estatística sobre as medições válidas (desvio padrão amostral, n−1). Cada amostra mantém o próprio relatório individual.</p>
     <div class="f-assin"><div>Operador: ${esc(e.operadores.join(", "))}</div><div>Revisão / aprovação</div></div>
