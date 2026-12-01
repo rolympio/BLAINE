@@ -1,0 +1,797 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PelletLab Blaine</title>
+<style>
+:root{
+  --bg:#0b1220; --painel:#121f36; --painel2:#172843; --linha:#22365a; --linha2:#2c4572;
+  --texto:#e6edf7; --fraco:#8ea3c4; --muito-fraco:#5d7397;
+  --azul:#2f80ff; --azul2:#1f6fe8; --azul-claro:#7fb2ff; --ciano:#3fd0e0;
+  --ok:#3ccf8e; --alerta:#f5b84b; --erro:#ff6b6b;
+  --raio:10px; --mono:ui-monospace,"Cascadia Mono","Consolas",monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(1200px 600px at 70% -10%,#16294d 0%,var(--bg) 55%) fixed;color:var(--texto);
+  font:13px/1.45 "Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+.app{display:grid;grid-template-rows:64px 1fr 30px;height:100vh}
+.topo{display:flex;align-items:center;gap:22px;padding:0 18px;background:linear-gradient(180deg,#0e1a31,#0c1629);border-bottom:1px solid var(--linha)}
+.marca{display:flex;align-items:center;gap:11px;min-width:250px}
+.marca b{font-size:17px;letter-spacing:.2px;font-weight:650}
+.marca small{display:block;color:var(--fraco);font-size:11.5px;margin-top:1px}
+.passos{display:flex;gap:6px;flex:1;justify-content:center}
+.passo{display:flex;align-items:center;gap:9px;padding:9px 16px;border-radius:9px;border:1px solid var(--linha);background:var(--painel);
+  color:var(--fraco);cursor:pointer;transition:.15s;min-width:128px}
+.passo:hover{border-color:var(--linha2);color:var(--texto)}
+.passo .n{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11.5px;font-weight:700;background:#1d3050;color:var(--fraco)}
+.passo.ativo{background:linear-gradient(180deg,var(--azul),var(--azul2));color:#fff;border-color:#4a8fff;box-shadow:0 6px 18px rgba(47,128,255,.35)}
+.passo.ativo .n{background:rgba(255,255,255,.22);color:#fff}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:20px;font-size:11.5px;font-weight:600;letter-spacing:.3px;border:1px solid var(--linha2);background:#0d182d;cursor:pointer;white-space:nowrap}
+.chip i{width:8px;height:8px;border-radius:50%;background:var(--muito-fraco)}
+.chip.ok i{background:var(--ok);box-shadow:0 0 8px var(--ok)} .chip.sim i{background:var(--alerta)} .chip.erro i{background:var(--erro)}
+.corpo{padding:12px;min-height:0;overflow:hidden}
+.vista{display:none;height:100%;min-height:0}
+.vista.sel{display:grid}
+.v3{grid-template-columns:340px minmax(0,1fr) 360px;gap:12px}
+.v2{grid-template-columns:400px minmax(0,1fr);gap:12px}
+.v1{grid-template-columns:minmax(0,1fr);gap:12px}
+.col{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto;padding-right:2px}
+.col::-webkit-scrollbar,.tabela-caixa::-webkit-scrollbar{width:8px;height:8px}
+.col::-webkit-scrollbar-thumb,.tabela-caixa::-webkit-scrollbar-thumb{background:#22365a;border-radius:8px}
+.cartao{background:linear-gradient(180deg,var(--painel),#101c32);border:1px solid var(--linha);border-radius:var(--raio);padding:14px}
+.cartao h3{margin:0 0 11px;font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:var(--fraco);font-weight:650;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.campo{display:grid;grid-template-columns:128px 1fr;align-items:center;gap:8px;margin:6px 0}
+.campo label{color:var(--fraco);font-size:12px}
+.campo .junto{display:flex;gap:6px}
+input[type=text],input[type=number],select,textarea{width:100%;background:#0b1529;border:1px solid var(--linha);border-radius:7px;padding:6px 9px;outline:none}
+input:focus,select:focus{border-color:var(--azul)}
+input[readonly]{color:var(--fraco)}
+.btn{border:1px solid var(--linha2);background:#15264a;border-radius:8px;padding:7px 12px;cursor:pointer;transition:.15s;display:inline-flex;align-items:center;gap:7px;justify-content:center;white-space:nowrap}
+.btn:hover{border-color:var(--azul);background:#1a2f5a}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.pri{background:linear-gradient(180deg,var(--azul),var(--azul2));border-color:#4a8fff;color:#fff;font-weight:650;box-shadow:0 8px 22px rgba(47,128,255,.3)}
+.btn.perigo{border-color:rgba(255,107,107,.5);color:#ffb3b3}
+.btn.grande{width:100%;padding:12px;font-size:14px}
+.btn.peq{padding:4px 9px;font-size:11.5px}
+.botoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:12.5px}
+.kv dt{color:var(--fraco)} .kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.alerta{font-size:12px;color:var(--alerta);background:rgba(245,184,75,.08);border:1px solid rgba(245,184,75,.25);border-radius:7px;padding:7px 9px;margin-top:8px}
+.erro-msg{font-size:12px;color:#ffc2c2;background:rgba(255,107,107,.08);border:1px solid rgba(255,107,107,.3);border-radius:7px;padding:7px 9px;margin-top:8px}
+.ok-msg{font-size:12px;color:#b7f0d4;background:rgba(60,207,142,.08);border:1px solid rgba(60,207,142,.3);border-radius:7px;padding:7px 9px;margin-top:8px}
+.nota{font-size:11.5px;color:var(--muito-fraco);margin-top:6px}
+.vazio{color:var(--muito-fraco);text-align:center;padding:20px 8px}
+/* resultado */
+.painel-resultado{display:flex;flex-direction:column;gap:12px;min-height:0}
+.placar{flex:none;text-align:center;padding:26px 14px}
+.placar .rot{color:var(--fraco);font-size:12px;letter-spacing:.6px;text-transform:uppercase}
+.placar .valor{font-size:76px;font-weight:700;letter-spacing:-1px;line-height:1.1;font-variant-numeric:tabular-nums;margin:8px 0 2px}
+.placar .valor small{font-size:22px;color:var(--fraco);font-weight:500;margin-left:6px}
+.placar .sub{color:var(--fraco);font-size:12.5px}
+.placar.rejeitado .valor{color:var(--alerta)}
+.progresso{height:6px;background:#0b1529;border-radius:6px;overflow:hidden;margin-top:14px}
+.progresso div{height:100%;width:0;background:linear-gradient(90deg,var(--azul),var(--ciano));transition:width .3s}
+.tempos{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.tempo{border:1px solid var(--linha);border-radius:9px;padding:10px;background:#0d182d}
+.tempo .t{font-size:11.5px;color:var(--fraco)}
+.tempo b{display:block;font-size:22px;font-variant-numeric:tabular-nums;margin-top:2px}
+.tempo.descartado{opacity:.55}
+.tempo.descartado .t::after{content:" (descartado)"}
+.tempo.medindo{border-color:var(--azul);box-shadow:inset 0 0 0 1px var(--azul)}
+.tempo.medindo b{color:var(--azul-claro)}
+@keyframes pulsa{0%,100%{opacity:1}50%{opacity:.35}}
+.tempo.medindo b{animation:pulsa 1.2s infinite}
+/* tabelas */
+.tabela-caixa{overflow:auto;min-height:0;border:1px solid var(--linha);border-radius:8px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:6px 9px;border-bottom:1px solid #1a2b49;text-align:left;white-space:nowrap}
+th[data-ordem]{cursor:pointer;user-select:none} th[data-ordem]:hover{color:var(--texto)}
+th.ord-asc::after{content:" ▲";font-size:9px} th.ord-desc::after{content:" ▼";font-size:9px}
+input[type=date]{background:#0b1529;border:1px solid var(--linha);border-radius:7px;padding:5px 7px;color-scheme:dark}
+th{position:sticky;top:0;background:#14223c;color:var(--fraco);font-weight:600;font-size:11.5px;letter-spacing:.3px;z-index:1}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr{cursor:pointer} tbody tr:hover{background:#13213b}
+tr.suspeita td:first-child{box-shadow:inset 3px 0 0 var(--alerta)}
+.marca-leg{font-size:10.5px;padding:1px 6px;border-radius:6px;background:#22314f;color:var(--fraco)}
+.marca-av{font-size:10.5px;padding:1px 6px;border-radius:6px;background:rgba(245,184,75,.14);color:var(--alerta)}
+.historico{display:flex;flex-direction:column;gap:10px;min-height:0}
+.filtros{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.filtros input[type=text]{width:220px}
+.filtros select{width:auto}
+.lista-portas .porta{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--linha);border-radius:8px;margin:6px 0;background:#0d182d}
+.lista-portas .porta.sel{border-color:var(--azul);background:rgba(47,128,255,.10)}
+.lista-portas .porta small{display:block;color:var(--fraco)}
+.rodape{display:flex;align-items:center;gap:16px;padding:0 16px;border-top:1px solid var(--linha);color:var(--muito-fraco);font-size:11.5px;background:#0a1324}
+.rodape span:last-child{margin-left:auto}
+/* janela de detalhe / relatório */
+.fundo{position:fixed;inset:0;background:rgba(3,8,18,.7);display:none;align-items:center;justify-content:center;z-index:10}
+.fundo.aberto{display:flex}
+.janela{width:min(760px,94vw);max-height:90vh;overflow:auto;background:var(--painel);border:1px solid var(--linha2);border-radius:12px;padding:18px}
+.relatorio h2{margin:0;font-size:18px} .relatorio .cab{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:1px solid var(--linha);padding-bottom:10px;margin-bottom:12px}
+.relatorio .grade{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.relatorio .grande{font-size:40px;font-weight:700}
+@media print{
+  @page{margin:14mm}
+  .relatorio h4{color:#333}
+  body{background:#fff;color:#000;overflow:visible}
+  .app{display:none}
+  .fundo{position:static;display:block;background:none}
+  .janela{width:auto;max-height:none;border:0;background:#fff;color:#000;padding:0}
+  .janela .botoes{display:none}
+  .kv dt,.relatorio .sub{color:#444}
+  .alerta{color:#000;background:none;border-color:#999}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topo">
+    <div class="marca">
+      <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="1" y="1" width="32" height="32" rx="9" fill="#14264a" stroke="#2f80ff"/>
+        <rect x="13" y="6" width="8" height="18" rx="2" fill="none" stroke="#7fb2ff" stroke-width="1.6"/>
+        <circle cx="15" cy="20" r="1.6" fill="#3fd0e0"/><circle cx="19" cy="17" r="1.6" fill="#3fd0e0"/><circle cx="16" cy="14" r="1.6" fill="#3fd0e0"/>
+        <path d="M10 27h14" stroke="#2f80ff" stroke-width="2" stroke-linecap="round"/></svg>
+      <div><b>PelletLab Blaine</b><small>Superfície específica · Planta Piloto de Pelotização</small></div>
+    </div>
+    <nav class="passos">
+      <div class="passo ativo" data-vista="medicao"><span class="n">1</span>Medição</div>
+      <div class="passo" data-vista="calibracao"><span class="n">2</span>Calibração</div>
+      <div class="passo" data-vista="historico"><span class="n">3</span>Histórico</div>
+      <div class="passo" data-vista="config"><span class="n">4</span>Equipamento e materiais</div>
+    </nav>
+    <span class="chip" id="chipPorta" title="Clique para configurar a porta"><i></i><span>...</span></span>
+  </header>
+
+  <main class="corpo">
+    <!-- ================= MEDIÇÃO ================= -->
+    <section class="vista v3 sel" id="v-medicao">
+      <div class="col">
+        <div class="cartao">
+          <h3>Amostra</h3>
+          <div class="campo"><label>Faixa (cilindro)</label><select id="mFaixa"></select></div>
+          <div class="campo"><label>Operador</label><input type="text" id="mOper" maxlength="40"></div>
+          <div class="campo"><label>Nome / lote</label><input type="text" id="mNome" maxlength="60"></div>
+          <div class="campo"><label>Observação</label><input type="text" id="mObs" maxlength="80"></div>
+          <div class="campo"><label>Material</label><select id="mMaterial"></select></div>
+          <div class="campo"><label>Densidade (g/cm³)</label><input type="text" id="mDens" inputmode="decimal"></div>
+          <div class="campo"><label>Massa (g)</label><div class="junto"><input type="text" id="mMassa" inputmode="decimal"><button class="btn peq" id="bMassa" title="Massa para a porosidade alvo">e →</button></div></div>
+          <div class="campo"><label>Porosidade alvo</label><input type="text" id="mPorAlvo" inputmode="decimal"></div>
+          <div class="campo"><label>Dist. residual (mm)</label><input type="text" id="mDs" inputmode="decimal" placeholder="0"></div>
+          <div class="campo"><label>Temperatura (°C)</label><input type="text" id="mTemp" inputmode="decimal" title="Digitada. O termômetro da torre poderá ser integrado depois."></div>
+          <div class="campo"><label>Medições</label><select id="mN"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div>
+          <dl class="kv" style="margin-top:10px"><dt>Porosidade do leito</dt><dd id="mPor">—</dd></dl>
+          <div class="nota">Com 2 ou mais medições, o Time 0 é descartado, como no app antigo.</div>
+        </div>
+        <button class="btn pri grande" id="bMedir">Iniciar medição</button>
+        <button class="btn perigo grande" id="bCancelarMed" style="display:none">Cancelar</button>
+        <div id="mMsg"></div>
+      </div>
+
+      <div class="painel-resultado col">
+        <div class="cartao placar" id="placar">
+          <div class="rot">Superfície específica Blaine</div>
+          <div class="valor" id="rValor">—<small>cm²/g</small></div>
+          <div class="sub" id="rSub">Preencha a amostra e inicie a medição.</div>
+          <div class="progresso"><div id="rProg"></div></div>
+        </div>
+        <div class="cartao">
+          <h3>Tempos de passagem <span id="rDecorrido" class="nota" style="margin:0"></span></h3>
+          <div class="tempos" id="rTempos"><div class="vazio">Nenhuma medição ainda.</div></div>
+          <div id="rAvisos"></div>
+        </div>
+        <div class="cartao" id="rDetalhe" style="display:none">
+          <h3>Resultado <button class="btn peq" id="bRelatorio">Relatório</button></h3>
+          <dl class="kv" id="rKv"></dl>
+        </div>
+      </div>
+
+      <div class="col">
+        <div class="cartao">
+          <h3>Calibração da faixa</h3>
+          <dl class="kv" id="mCal"></dl>
+        </div>
+        <div class="cartao">
+          <h3>Últimas análises</h3>
+          <div id="mUltimas"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CALIBRAÇÃO ================= -->
+    <section class="vista v2" id="v-calibracao">
+      <div class="col">
+        <div class="cartao">
+          <h3>Padrão e cilindro</h3>
+          <div class="campo"><label>Faixa</label><select id="cFaixa"></select></div>
+          <div class="campo"><label>Cilindro</label><input type="text" id="cCil"></div>
+          <div class="campo"><label>Lote do padrão</label><input type="text" id="cLote" placeholder="opcional"></div>
+          <div class="campo"><label>Volume do leito (cm³)</label><input type="text" id="cVol" inputmode="decimal"></div>
+          <div class="campo"><label>Diâmetro (mm)</label><input type="text" id="cDiam" inputmode="decimal"></div>
+          <div class="campo"><label>Superfície padrão (cm²/g)</label><input type="text" id="cS0" inputmode="decimal"></div>
+          <div class="campo"><label>Densidade padrão</label><input type="text" id="cRho" inputmode="decimal"></div>
+          <div class="campo"><label>Porosidade padrão</label><input type="text" id="cE0" inputmode="decimal"></div>
+          <div class="campo"><label>Temperatura (°C)</label><input type="text" id="cTemp" inputmode="decimal"></div>
+          <div class="campo"><label>Medições</label><select id="cN"><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div>
+          <dl class="kv" style="margin-top:10px"><dt>Massa do padrão</dt><dd id="cMassa">—</dd></dl>
+        </div>
+        <button class="btn pri grande" id="bCalibrar">Medir padrão</button>
+        <button class="btn perigo grande" id="bCancelarCal" style="display:none">Cancelar</button>
+        <div id="cMsg"></div>
+      </div>
+      <div class="col">
+        <div class="cartao">
+          <h3>Resultado da calibração</h3>
+          <div class="tempos" id="cTempos"><div class="vazio">Meça o padrão para calcular a constante do aparelho (K).</div></div>
+          <div id="cResultado"></div>
+        </div>
+        <div class="cartao">
+          <h3>Calibrações registradas</h3>
+          <div class="tabela-caixa" style="max-height:340px"><table><thead><tr><th>Faixa</th><th>Data</th><th>Cilindro</th><th class="n">K</th><th class="n">V (cm³)</th><th class="n">d (mm)</th><th class="n">S0</th><th class="n">ρ0</th><th class="n">e0</th><th class="n">T (°C)</th><th>Origem</th></tr></thead><tbody id="cLista"></tbody></table></div>
+          <div class="nota">A calibração mais recente de cada faixa é a que vale para as análises.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= HISTÓRICO ================= -->
+    <section class="vista v1" id="v-historico">
+      <div class="historico">
+        <div class="cartao filtros">
+          <button class="btn" id="bImportar">Importar do app antigo…</button>
+          <input type="text" id="hTexto" placeholder="Buscar nome, observação, material">
+          <select id="hFaixa"><option value="">Todas as faixas</option><option value="1">Faixa 1</option><option value="2">Faixa 2</option><option value="3">Faixa 3</option></select>
+          <select id="hEquip"></select>
+          <select id="hMaterial"><option value="">Todos os materiais</option></select>
+          <label class="nota" style="margin:0">de <input type="date" id="hDesde" style="width:auto"></label>
+          <label class="nota" style="margin:0">até <input type="date" id="hAte" style="width:auto"></label>
+          <label><input type="checkbox" id="hSusp"> só com aviso</label>
+          <span class="nota" id="hTotal" style="margin:0 0 0 auto"></span>
+          <button class="btn" id="bExportarXlsx">Exportar Excel</button>
+          <button class="btn" id="bExportar">Exportar CSV</button>
+        </div>
+        <div class="tabela-caixa" style="flex:1">
+          <table><thead id="hCab"><tr><th data-ordem="data">Data</th><th data-ordem="faixa">Faixa</th><th class="n" data-ordem="numero">Nº</th><th data-ordem="nome">Nome</th><th data-ordem="observacao">Observação</th><th data-ordem="tipo">Material</th><th class="n" data-ordem="densidade">ρ (g/cm³)</th><th class="n" data-ordem="massa_g">m (g)</th><th class="n" data-ordem="porosidade">e</th><th class="n" data-ordem="temperatura_c">T (°C)</th><th class="n">Tempo (s)</th><th class="n" data-ordem="blaine">Blaine</th><th></th></tr></thead>
+          <tbody id="hLista"></tbody></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CONFIGURAÇÃO ================= -->
+    <section class="vista v2" id="v-config">
+      <div class="col">
+        <div class="cartao">
+          <h3>Porta do equipamento <button class="btn peq" id="bAtualizarPortas">Atualizar</button></h3>
+          <div class="lista-portas" id="listaPortas"></div>
+          <div class="botoes">
+            <button class="btn pri" id="bDetectar">Detectar torre automaticamente</button>
+            <button class="btn" id="bVerificar">Verificar porta escolhida</button>
+          </div>
+          <div id="pMsg"></div>
+          <div class="nota">A detecção testa primeiro a última porta usada, depois os adaptadores USB/serial (CP210x, FTDI, Prolific, CH340) e por fim as demais. Ela envia o comando de verificação da torre a cada porta: se houver outro equipamento serial ligado (balança, impressora), escolha a porta à mão.</div>
+        </div>
+        <div class="cartao">
+          <h3>Equipamento <button class="btn peq" id="bNovoEq">Novo equipamento</button></h3>
+          <div class="campo"><label>Em uso</label><select id="eqAtivo"></select></div>
+          <div class="campo"><label>Nome</label><input type="text" id="eqNome" maxlength="50"></div>
+          <div class="campo"><label>Modelo</label><select id="eqModelo"></select></div>
+          <div class="campo"><label>Nº de série</label><input type="text" id="eqSerie" placeholder="opcional"></div>
+          <div class="campo"><label>Observação</label><input type="text" id="eqObs" placeholder="opcional (local, patrimônio...)"></div>
+          <div class="botoes"><button class="btn peq pri" id="bSalvarEq">Salvar equipamento</button></div>
+          <div id="eqMsg"></div>
+          <div class="nota">Cada equipamento tem sua porta, suas calibrações por faixa e seu histórico. Nº de série só aparece no relatório quando preenchido. Novos modelos de Blaine entram como novos "drivers" após a captura do protocolo deles.</div>
+        </div>
+        <div class="cartao">
+          <h3>Simulador</h3>
+          <div class="campo"><label>Tempos (ms)</label><input type="text" id="sTempos"></div>
+          <div class="botoes"><button class="btn peq" id="bSalvarSim">Salvar</button></div>
+          <div class="nota">Usado quando a porta escolhida é "Simulador", para treinar ou testar sem a torre.</div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="cartao">
+          <h3>Materiais</h3>
+          <div class="filtros" style="margin-bottom:8px">
+            <input type="text" id="matNome" placeholder="Nome" style="width:220px">
+            <input type="text" id="matDens" placeholder="Densidade" style="width:110px" inputmode="decimal">
+            <button class="btn" id="bSalvarMat">Salvar material</button>
+          </div>
+          <div class="tabela-caixa" style="max-height:420px"><table><thead><tr><th>Material</th><th class="n">Densidade (g/cm³)</th><th></th></tr></thead><tbody id="matLista"></tbody></table></div>
+        </div>
+        <div class="cartao">
+          <h3>Dados</h3>
+          <dl class="kv"><dt>Pasta do banco e dos logs</dt><dd id="pastaDados" style="font-family:var(--mono);font-size:11.5px"></dd></dl>
+          <div class="botoes"><button class="btn peq" id="bAbrirPasta">Abrir pasta</button></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="rodape"><span id="rodapeStatus">Pronto.</span><span id="rodapeVersao"></span></footer>
+</div>
+
+<div class="fundo" id="fundo"><div class="janela" id="janela"></div></div>
+
+<script>
+"use strict";
+const TOKEN = new URLSearchParams(location.search).get("t") || "";
+const $ = (id) => document.getElementById(id);
+let EST = null;          // /api/estado
+let PORTAS = [];
+let trabalhoAtual = null;
+
+// ---------- utilidades
+function num(v, casas) {
+  if (v === null || v === undefined || v === "") return "—";
+  return Number(v).toLocaleString("pt-BR", {minimumFractionDigits: casas, maximumFractionDigits: casas});
+}
+function lerNum(id) {
+  const t = String($(id).value).trim().replace(",", ".");
+  return t === "" ? NaN : Number(t);
+}
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function dataBR(iso) { if (!iso) return ""; const [a, m, d] = iso.slice(0, 10).split("-"); return `${d}/${m}/${a}`; }
+function msg(id, tipo, texto) { $(id).innerHTML = texto ? `<div class="${tipo}">${esc(texto)}</div>` : ""; }
+function status(t) { $("rodapeStatus").textContent = t; }
+
+async function api(metodo, rota, corpo) {
+  const r = await fetch(rota, {method: metodo, headers: {"X-Token": TOKEN, "Content-Type": "application/json"},
+                               body: corpo ? JSON.stringify(corpo) : undefined});
+  const dados = await r.json().catch(() => ({erro: "Resposta inválida do servidor."}));
+  if (!r.ok) throw new Error(dados.erro || ("Erro " + r.status));
+  return dados;
+}
+const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
+async function acompanhar(id, aoAtualizar) {
+  for (;;) {
+    const t = await api("GET", "/api/trabalho?id=" + id);
+    aoAtualizar(t);
+    if (t.estado !== "rodando") return t;
+    await espera(400);
+  }
+}
+
+// ---------- navegação
+document.querySelectorAll(".passo").forEach((p) => p.addEventListener("click", () => abrirVista(p.dataset.vista)));
+$("chipPorta").addEventListener("click", () => abrirVista("config"));
+function abrirVista(v) {
+  document.querySelectorAll(".passo").forEach((p) => p.classList.toggle("ativo", p.dataset.vista === v));
+  document.querySelectorAll(".vista").forEach((s) => s.classList.toggle("sel", s.id === "v-" + v));
+  if (v === "historico") carregarHistorico();
+  if (v === "calibracao") carregarCalibracoes();
+  if (v === "config") carregarPortas();
+}
+
+// ---------- estado geral
+async function carregarEstado() {
+  EST = await api("GET", "/api/estado");
+  const c = EST.config;
+  $("rodapeVersao").textContent = `${EST.app} ${EST.versao}`;
+  $("pastaDados").textContent = EST.pasta_dados;
+  for (const id of ["mFaixa", "cFaixa"]) {
+    const atual = $(id).value || c.faixa;
+    $(id).innerHTML = [1, 2, 3].map((f) => {
+      const cal = EST.calibracoes[f];
+      return `<option value="${f}">Faixa ${f}${cal ? " · K " + num(cal.constante, 5) : " · sem calibração"}</option>`;
+    }).join("");
+    $(id).value = atual;
+  }
+  if (!$("mOper").value) $("mOper").value = c.operador || "";
+  const eq = EST.equipamento;
+  $("eqAtivo").innerHTML = EST.equipamentos.map((e) => `<option value="${e.id}">${esc(e.nome)}</option>`).join("");
+  $("eqAtivo").value = eq.id;
+  $("eqModelo").innerHTML = EST.modelos.map((m) => `<option value="${m.modelo}">${esc(m.nome)}</option>`).join("");
+  if (!editandoNovoEq) { $("eqNome").value = eq.nome; $("eqModelo").value = eq.modelo; $("eqSerie").value = eq.serie; $("eqObs").value = eq.observacao; }
+  const he = $("hEquip").value;
+  $("hEquip").innerHTML = `<option value="">Todos os equipamentos</option>` + EST.equipamentos.map((e) => `<option value="${e.id}">${esc(e.nome)}</option>`).join("");
+  $("hEquip").value = he; $("hEquip").style.display = EST.equipamentos.length > 1 ? "" : "none";
+  const hm = $("hMaterial").value;
+  $("hMaterial").innerHTML = `<option value="">Todos os materiais</option>` + EST.materiais.map((m) => `<option>${esc(m.nome)}</option>`).join("");
+  $("hMaterial").value = hm;
+  if (!$("mTemp").value) $("mTemp").value = String(c.temperatura_c).replace(".", ",");
+  if (!$("mPorAlvo").value) $("mPorAlvo").value = String(c.porosidade_alvo).replace(".", ",");
+  $("mN").value = c.medicoes;
+  $("sTempos").value = JSON.parse(c.tempos_simulador).join("; ");
+  const mat = $("mMaterial").value;
+  $("mMaterial").innerHTML = `<option value="">— escolher —</option>` +
+    EST.materiais.map((m) => `<option value="${esc(m.nome)}" data-d="${m.densidade}">${esc(m.nome)} (${num(m.densidade, 2)})</option>`).join("");
+  $("mMaterial").value = mat;
+  $("matLista").innerHTML = EST.materiais.length ? EST.materiais.map((m) =>
+    `<tr><td>${esc(m.nome)}</td><td class="n">${num(m.densidade, 3)}</td><td><button class="btn peq perigo" data-excluir="${esc(m.nome)}">Excluir</button></td></tr>`).join("")
+    : `<tr><td colspan="3" class="vazio">Nenhum material. Cadastre ou importe o histórico do app antigo.</td></tr>`;
+  atualizarChip();
+  mostrarCalibracaoMedicao();
+  atualizarPorosidade();
+  preencherCalibracaoPadrao();
+  carregarUltimas();
+}
+
+function atualizarChip(estado) {
+  const eq = EST.equipamento, p = eq.porta;
+  const chip = $("chipPorta");
+  chip.className = "chip " + (estado || (p === "SIMULADOR" ? "sim" : ""));
+  chip.querySelector("span").textContent = `${eq.nome} · ${p === "SIMULADOR" ? "simulador" : p}`;
+}
+
+function calAtual() { return EST && EST.calibracoes[$("mFaixa").value]; }
+function mostrarCalibracaoMedicao() {
+  const c = calAtual();
+  $("mCal").innerHTML = c ? `
+    <dt>Constante K</dt><dd>${num(c.constante, 5)}</dd><dt>Data</dt><dd>${dataBR(c.data)}</dd>
+    <dt>Cilindro</dt><dd>${esc(c.cilindro || "—")}</dd><dt>Volume do leito</dt><dd>${num(c.volume_cm3, 3)} cm³</dd>
+    <dt>Diâmetro</dt><dd>${num(c.diametro_mm, 2)} mm</dd><dt>Padrão</dt><dd>${num(c.superficie_padrao, 0)} cm²/g · ρ ${num(c.densidade_padrao, 2)}</dd>
+    <dt>Porosidade padrão</dt><dd>${num(c.porosidade_padrao, 3)}</dd><dt>Temperatura</dt><dd>${num(c.temperatura_c, 1)} °C</dd>`
+    : `<dd style="text-align:left;grid-column:1/-1" class="alerta">Faixa sem calibração. Calibre na aba Calibração ou importe o histórico do app antigo.</dd>`;
+}
+
+// ---------- medição
+$("mFaixa").addEventListener("change", () => { mostrarCalibracaoMedicao(); atualizarPorosidade(); api("POST", "/api/config", {faixa: $("mFaixa").value}); });
+$("mMaterial").addEventListener("change", () => {
+  const o = $("mMaterial").selectedOptions[0];
+  if (o && o.dataset.d) { $("mDens").value = String(o.dataset.d).replace(".", ","); atualizarPorosidade(); }
+});
+for (const id of ["mDens", "mMassa", "mDs"]) $(id).addEventListener("input", atualizarPorosidade);
+$("bMassa").addEventListener("click", () => {
+  const c = calAtual(), d = lerNum("mDens"), e = lerNum("mPorAlvo");
+  if (!c || !(d > 0) || !(e > 0 && e < 1)) return msg("mMsg", "alerta", "Informe a densidade e a porosidade alvo (faixa calibrada).");
+  $("mMassa").value = (d * c.volume_cm3 * (1 - e)).toFixed(3).replace(".", ",");
+  atualizarPorosidade();
+  api("POST", "/api/config", {porosidade_alvo: e});
+});
+function atualizarPorosidade() {
+  const c = calAtual(), d = lerNum("mDens"), m = lerNum("mMassa"), ds = lerNum("mDs") || 0;
+  if (!c || !(d > 0) || !(m > 0)) { $("mPor").textContent = "—"; return; }
+  const area = Math.PI * Math.pow(c.diametro_mm / 20, 2);
+  const e = 1 - m / (d * (c.volume_cm3 + area * ds / 10));
+  $("mPor").textContent = num(e, 4);
+}
+
+function desenharTempos(alvo, tempos, total, rodando) {
+  const n = Math.max(total, tempos.length);
+  if (!n) { $(alvo).innerHTML = `<div class="vazio">Nenhuma medição ainda.</div>`; return; }
+  let h = "";
+  for (let i = 0; i < n; i++) {
+    const descartado = n > 1 && i === 0;
+    const medindo = rodando && i === tempos.length;
+    const v = i < tempos.length ? num(tempos[i], 2) + " s" : (medindo ? "medindo" : "—");
+    h += `<div class="tempo${descartado ? " descartado" : ""}${medindo ? " medindo" : ""}"><div class="t">Time ${i}</div><b>${v}</b></div>`;
+  }
+  $(alvo).innerHTML = h;
+}
+function avisosHtml(avisos) {
+  if (!avisos || !avisos.length) return "";
+  const lista = Array.isArray(avisos) ? avisos : String(avisos).split(" | ");
+  return lista.map((a) => `<div class="alerta">${esc(a)}</div>`).join("");
+}
+
+$("bMedir").addEventListener("click", async () => {
+  msg("mMsg", "", "");
+  const corpo = {faixa: $("mFaixa").value, nome: $("mNome").value, observacao: $("mObs").value,
+    tipo: $("mMaterial").value, densidade: $("mDens").value, massa_g: $("mMassa").value,
+    distancia_residual_mm: $("mDs").value, temperatura_c: $("mTemp").value, medicoes: $("mN").value};
+  let t;
+  try {
+    await api("POST", "/api/config", {temperatura_c: lerNum("mTemp"), medicoes: $("mN").value, operador: $("mOper").value.trim()});
+    t = await api("POST", "/api/medir", corpo);
+  } catch (e) { return msg("mMsg", "erro-msg", e.message); }
+  trabalhoAtual = t.id;
+  medindo(true);
+  $("placar").classList.remove("rejeitado");
+  $("rValor").innerHTML = `…<small>cm²/g</small>`;
+  $("rDetalhe").style.display = "none";
+  $("rAvisos").innerHTML = "";
+  const fim = await acompanhar(t.id, (j) => {
+    desenharTempos("rTempos", j.tempos, j.total, j.estado === "rodando");
+    $("rProg").style.width = (100 * j.tempos.length / Math.max(1, j.total)) + "%";
+    $("rSub").textContent = j.mensagem;
+    $("rDecorrido").textContent = j.estado === "rodando" ? `${Math.round(j.decorrido_s)} s` : "";
+    status(j.mensagem);
+  }).catch((e) => ({estado: "erro", mensagem: e.message}));
+  medindo(false);
+  trabalhoAtual = null;
+  if (fim.estado !== "concluido") {
+    $("rValor").innerHTML = `—<small>cm²/g</small>`;
+    $("rSub").textContent = "";
+    return msg("mMsg", fim.estado === "cancelado" ? "alerta" : "erro-msg", fim.mensagem);
+  }
+  mostrarResultado(fim.resultado);
+  carregarUltimas();
+});
+$("bCancelarMed").addEventListener("click", cancelar);
+$("bCancelarCal").addEventListener("click", cancelar);
+async function cancelar() { if (trabalhoAtual) { status("Cancelando..."); await api("POST", "/api/cancelar", {id: trabalhoAtual}).catch(() => {}); } }
+function medindo(sim) {
+  for (const id of ["bMedir", "bCalibrar"]) $(id).style.display = sim ? "none" : "";
+  for (const id of ["bCancelarMed", "bCancelarCal"]) $(id).style.display = sim ? "" : "none";
+  document.querySelectorAll("#bDetectar,#bVerificar").forEach((b) => b.disabled = sim);
+}
+
+let ultimoResultado = null;
+function mostrarResultado(r) {
+  ultimoResultado = r;
+  const rejeitado = r.blaine === null || r.blaine === undefined;
+  $("placar").classList.toggle("rejeitado", rejeitado);
+  $("rValor").innerHTML = (rejeitado ? "—" : num(r.blaine, 0)) + `<small>cm²/g</small>`;
+  $("rSub").textContent = rejeitado ? `Medição recusada (calculado ${num(r.blaine_bruto, 0)} cm²/g). Repita a medição.`
+                                    : `${r.nome || "Amostra"} · faixa ${r.faixa} · tempo médio ${num(r.tempo_medio_s, 2)} s`;
+  $("rProg").style.width = "100%";
+  desenharTempos("rTempos", r.tempos, r.tempos.length, false);
+  $("rAvisos").innerHTML = avisosHtml(r.avisos);
+  $("rDetalhe").style.display = "";
+  $("rKv").innerHTML = kvAnalise(r);
+}
+function kvAnalise(r) {
+  const validos = r.tempos.length > 1 ? r.tempos.slice(1) : r.tempos;
+  const media = validos.reduce((a, b) => a + b, 0) / validos.length;
+  return `<dt>Porosidade (e)</dt><dd>${num(r.porosidade, 4)}</dd>
+    <dt>Densidade</dt><dd>${num(r.densidade, 3)} g/cm³</dd><dt>Massa</dt><dd>${num(r.massa_g, 3)} g</dd>
+    <dt>Distância residual</dt><dd>${num(r.distancia_residual_mm || 0, 2)} mm</dd>
+    <dt>Temperatura</dt><dd>${num(r.temperatura_c, 1)} °C</dd><dt>Tempo médio (sem Time 0)</dt><dd>${num(media, 2)} s</dd>
+    <dt>Constante K</dt><dd>${num(r.constante, 5)}</dd><dt>Valor sem arredondar</dt><dd>${num(r.blaine_bruto, 1)} cm²/g</dd>`;
+}
+$("bRelatorio").addEventListener("click", () => ultimoResultado && detalhar(ultimoResultado.id));
+
+async function carregarUltimas() {
+  const d = await api("GET", "/api/analises?limite=8").catch(() => ({analises: []}));
+  $("mUltimas").innerHTML = d.analises.length ? `<div class="tabela-caixa"><table><tbody>${d.analises.map((a) =>
+    `<tr data-id="${a.id}"><td>${dataBR(a.data)}</td><td>${esc(a.nome)}</td><td class="n">${a.blaine ?? "—"}</td></tr>`).join("")}</tbody></table></div>`
+    : `<div class="vazio">Nenhuma análise.</div>`;
+}
+$("mUltimas").addEventListener("click", (ev) => { const tr = ev.target.closest("tr[data-id]"); if (tr) detalhar(tr.dataset.id); });
+
+// ---------- relatório / detalhe
+async function detalhar(id) { abrirRelatorio(await api("GET", "/api/analise?id=" + id)); }
+function abrirRelatorio(r) {
+  const legado = r.origem === "legado";
+  const tempos = legado && r.tempos.length > 1 ? [null].concat(r.tempos) : r.tempos;  // app antigo não guardava o Time 0
+  const cal = r.calibracao;
+  const linha = (rot, v) => v === "" || v === null || v === undefined ? "" : `<dt>${rot}</dt><dd>${v}</dd>`;
+  const registrado = r.criado_em ? r.criado_em.replace("T", " ").slice(0, 19).replace(/^(\d+)-(\d+)-(\d+)/, "$3/$2/$1") : "";
+  $("janela").innerHTML = `<div class="relatorio">
+    <div class="cab"><div><h2>PelletLab Blaine</h2><div class="sub nota">Relatório de superfície específica (método Blaine, permeabilidade ao ar)</div></div>
+      <div style="text-align:right"><b>${esc(r.nome || "Amostra")}</b><div class="nota">${dataBR(r.data)} · faixa ${r.faixa}${r.numero ? " · nº " + r.numero : ""}</div></div></div>
+    <div class="grade">
+      <div><div class="nota">Superfície específica</div><div class="grande">${r.blaine === null || r.blaine === undefined ? "—" : num(r.blaine, 0)} <span class="nota" style="font-size:16px">cm²/g</span></div>
+        ${r.observacao ? `<p>${esc(r.observacao)}</p>` : ""}
+        <h4 class="nota" style="margin:14px 0 4px">TEMPOS DE PASSAGEM</h4>
+        <dl class="kv">${tempos.map((t, i) => `<dt>Time ${i}${tempos.length > 1 && i === 0 ? " (descartado)" : ""}</dt><dd>${t === null ? "não registrado" : num(t, 2) + " s"}${r.tempos_ms && r.tempos_ms[i] !== undefined ? ` <span class="nota">(${r.tempos_ms[i]} ms)</span>` : ""}</dd>`).join("")}</dl></div>
+      <div><dl class="kv"><dt>Material</dt><dd>${esc(r.tipo || "—")}</dd>${kvAnalise(Object.assign({}, r, {tempos: tempos.map((t) => t || 0)}))}
+        ${linha("Fonte da temperatura", esc(r.fonte_temperatura || ""))}</dl></div>
+    </div>
+    ${avisosHtml(r.avisos)}
+    <h4 class="nota" style="margin:16px 0 4px">RASTREABILIDADE</h4>
+    <div class="grade"><dl class="kv">
+        ${linha("Registrado em", registrado)}${linha("Operador", esc(r.operador || ""))}
+        ${linha("Equipamento", esc(r.equipamento || ""))}${linha("Nº de série", esc(r.serie_torre || ""))}
+        ${linha("Porta", r.porta === "SIMULADOR" ? "Simulador (sem equipamento real)" : esc(r.porta || ""))}
+        ${linha("Versão do programa", r.versao_app ? "PelletLab Blaine " + esc(r.versao_app) : "")}
+        ${legado ? linha("Origem", "Importada do WinBlaine (" + esc(r.arquivo_origem) + ")") : ""}
+        ${linha("Registro nº", r.id)}</dl>
+      <dl class="kv">${cal ? `
+        ${linha("Calibração", dataBR(cal.data) + (cal.origem === "legado" ? " (app antigo)" : ""))}${linha("Constante K", num(cal.constante, 5))}
+        ${linha("Cilindro", esc(cal.cilindro || ""))}${linha("Volume / diâmetro", num(cal.volume_cm3, 3) + " cm³ / " + num(cal.diametro_mm, 2) + " mm")}
+        ${linha("Padrão", num(cal.superficie_padrao, 0) + " cm²/g · ρ " + num(cal.densidade_padrao, 3) + " · e " + num(cal.porosidade_padrao, 3))}
+        ${linha("Lote do padrão", esc(cal.lote_padrao || ""))}${linha("Temperatura da calibração", num(cal.temperatura_c, 1) + " °C")}`
+        : `<dt>Calibração</dt><dd>K ${num(r.constante, 5)} (registro da calibração não encontrado)</dd>`}</dl></div>
+    <p class="nota">Cálculo idêntico ao PC-Blaine Star: viscosidade do ar pela tabela ASTM C204, Time 0 descartado com 2 ou mais medições, tempos truncados em 0,01 s, resultado arredondado para a dezena.</p>
+    <div class="botoes"><button class="btn pri" onclick="window.print()">Imprimir / salvar PDF</button>
+      <button class="btn" id="bReusar">Medir de novo com estes parâmetros</button>
+      ${r.id ? `<button class="btn perigo" id="bExcluirAnalise" data-id="${r.id}">Excluir do histórico</button>` : ""}
+      <button class="btn" onclick="fecharJanela()">Fechar</button></div></div>`;
+  $("fundo").classList.add("aberto");
+  $("bReusar").addEventListener("click", () => {
+    const br = (v) => v === null || v === undefined ? "" : String(v).replace(".", ",");
+    $("mFaixa").value = r.faixa; mostrarCalibracaoMedicao();
+    $("mNome").value = r.nome || ""; $("mObs").value = r.observacao || "";
+    $("mMaterial").value = [...$("mMaterial").options].some((o) => o.value === r.tipo) ? r.tipo : "";
+    $("mDens").value = br(r.densidade); $("mMassa").value = br(r.massa_g); $("mDs").value = r.distancia_residual_mm ? br(r.distancia_residual_mm) : "";
+    atualizarPorosidade(); fecharJanela(); abrirVista("medicao");
+    status("Parâmetros copiados. Confira a temperatura de hoje antes de medir.");
+  });
+  const bx = $("bExcluirAnalise");
+  if (bx) bx.addEventListener("click", async () => {
+    if (bx.dataset.confirmar !== "1") { bx.dataset.confirmar = "1"; bx.textContent = "Confirmar exclusão"; return; }
+    await api("POST", "/api/analise/excluir", {id: Number(bx.dataset.id)});
+    fecharJanela(); carregarHistorico(); carregarUltimas();
+  });
+}
+function fecharJanela() { $("fundo").classList.remove("aberto"); }
+$("fundo").addEventListener("click", (e) => { if (e.target === $("fundo")) fecharJanela(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") fecharJanela(); });
+
+// ---------- calibração
+function preencherCalibracaoPadrao() {
+  const c = EST.calibracoes[$("cFaixa").value];
+  if (!c || $("cVol").value) return atualizarMassaPadrao();
+  $("cCil").value = c.cilindro || "";
+  $("cVol").value = String(c.volume_cm3).replace(".", ",");
+  $("cDiam").value = String(c.diametro_mm).replace(".", ",");
+  $("cS0").value = String(c.superficie_padrao).replace(".", ",");
+  $("cRho").value = String(c.densidade_padrao).replace(".", ",");
+  $("cE0").value = String(c.porosidade_padrao).replace(".", ",");
+  $("cTemp").value = String(EST.config.temperatura_c).replace(".", ",");
+  atualizarMassaPadrao();
+}
+$("cFaixa").addEventListener("change", () => { $("cVol").value = ""; preencherCalibracaoPadrao(); });
+for (const id of ["cVol", "cRho", "cE0"]) $(id).addEventListener("input", atualizarMassaPadrao);
+function atualizarMassaPadrao() {
+  const v = lerNum("cVol"), r = lerNum("cRho"), e = lerNum("cE0");
+  $("cMassa").textContent = v > 0 && r > 0 && e > 0 && e < 1 ? num(r * v * (1 - e), 3) + " g" : "—";
+}
+let calibracaoMedida = null;
+$("bCalibrar").addEventListener("click", async () => {
+  msg("cMsg", "", ""); $("cResultado").innerHTML = ""; calibracaoMedida = null;
+  await api("POST", "/api/config", {operador: $("mOper").value.trim()}).catch(() => {});
+  const corpo = {faixa: $("cFaixa").value, cilindro: $("cCil").value, lote_padrao: $("cLote").value, volume_cm3: $("cVol").value, diametro_mm: $("cDiam").value,
+    superficie_padrao: $("cS0").value, densidade_padrao: $("cRho").value, porosidade_padrao: $("cE0").value,
+    temperatura_c: $("cTemp").value, medicoes: $("cN").value};
+  let t;
+  try { t = await api("POST", "/api/calibrar", corpo); } catch (e) { return msg("cMsg", "erro-msg", e.message); }
+  trabalhoAtual = t.id; medindo(true);
+  const fim = await acompanhar(t.id, (j) => { desenharTempos("cTempos", j.tempos, j.total, j.estado === "rodando"); status(j.mensagem); })
+    .catch((e) => ({estado: "erro", mensagem: e.message}));
+  medindo(false); trabalhoAtual = null;
+  if (fim.estado !== "concluido") return msg("cMsg", fim.estado === "cancelado" ? "alerta" : "erro-msg", fim.mensagem);
+  calibracaoMedida = fim.resultado;
+  const r = fim.resultado, ant = EST.calibracoes[r.faixa];
+  const dif = ant ? ` (atual ${num(ant.constante, 5)}, ${r.constante >= ant.constante ? "+" : ""}${num(100 * (r.constante / ant.constante - 1), 2)}%)` : "";
+  $("cResultado").innerHTML = `<dl class="kv" style="margin-top:12px"><dt>Tempo médio (sem Time 0)</dt><dd>${num(r.tempo_medio_s, 2)} s</dd>
+    <dt>Massa do padrão</dt><dd>${num(r.massa_padrao_g, 3)} g</dd>
+    <dt><b>Constante do aparelho K</b></dt><dd><b style="font-size:18px">${num(r.constante, 5)}</b>${dif}</dd></dl>
+    ${avisosHtml(r.avisos)}
+    <div class="botoes"><button class="btn pri" id="bSalvarCal" ${r.avisos.length ? "disabled" : ""}>Salvar como calibração da faixa ${r.faixa}</button>
+    <button class="btn" id="bDescartarCal">Descartar</button></div>`;
+  $("bSalvarCal").addEventListener("click", async () => {
+    await api("POST", "/api/calibracao/salvar", calibracaoMedida);
+    $("cResultado").innerHTML = `<div class="ok-msg">Calibração da faixa ${r.faixa} salva: K = ${num(r.constante, 5)}.</div>`;
+    await carregarEstado(); carregarCalibracoes();
+  });
+  $("bDescartarCal").addEventListener("click", () => { $("cResultado").innerHTML = ""; calibracaoMedida = null; });
+});
+async function carregarCalibracoes() {
+  const d = await api("GET", "/api/calibracoes");
+  $("cLista").innerHTML = d.calibracoes.map((c) => `<tr><td>${c.faixa}</td><td>${dataBR(c.data)}</td><td>${esc(c.cilindro)}</td>
+    <td class="n">${num(c.constante, 5)}</td><td class="n">${num(c.volume_cm3, 3)}</td><td class="n">${num(c.diametro_mm, 2)}</td>
+    <td class="n">${num(c.superficie_padrao, 0)}</td><td class="n">${num(c.densidade_padrao, 2)}</td><td class="n">${num(c.porosidade_padrao, 3)}</td>
+    <td class="n">${num(c.temperatura_c, 1)}</td><td>${c.origem === "legado" ? '<span class="marca-leg">app antigo</span>' : "medida"}</td></tr>`).join("")
+    || `<tr><td colspan="11" class="vazio">Nenhuma calibração.</td></tr>`;
+}
+
+// ---------- histórico
+let filtroTimer = null;
+let ORDEM = {campo: "data", dec: true};
+$("hCab").addEventListener("click", (ev) => {
+  const th = ev.target.closest("th[data-ordem]"); if (!th) return;
+  ORDEM = ORDEM.campo === th.dataset.ordem ? {campo: ORDEM.campo, dec: !ORDEM.dec} : {campo: th.dataset.ordem, dec: th.dataset.ordem === "data" || th.dataset.ordem === "blaine"};
+  carregarHistorico();
+});
+function filtrosHistorico() {
+  return {texto: $("hTexto").value, faixa: $("hFaixa").value, suspeitas: $("hSusp").checked ? "1" : "",
+          material: $("hMaterial").value, equipamento: $("hEquip").value, desde: $("hDesde").value, ate: $("hAte").value, ordem: ORDEM.campo, dec: ORDEM.dec ? "1" : "0"};
+}
+for (const id of ["hEquip", "hMaterial", "hDesde", "hAte"]) $(id).addEventListener("change", () => carregarHistorico());
+for (const id of ["hTexto", "hFaixa", "hSusp"]) $(id).addEventListener(id === "hTexto" ? "input" : "change", () => {
+  clearTimeout(filtroTimer); filtroTimer = setTimeout(carregarHistorico, 250);
+});
+async function carregarHistorico() {
+  const q = new URLSearchParams(Object.assign(filtrosHistorico(), {limite: "2000"}));
+  document.querySelectorAll("#hCab th").forEach((th) => { th.classList.toggle("ord-asc", th.dataset.ordem === ORDEM.campo && !ORDEM.dec); th.classList.toggle("ord-desc", th.dataset.ordem === ORDEM.campo && ORDEM.dec); });
+  const d = await api("GET", "/api/analises?" + q);
+  $("hTotal").textContent = `${d.total} análise(s)${d.total > d.analises.length ? `, mostrando ${d.analises.length}` : ""}`;
+  $("hLista").innerHTML = d.analises.map((a) => {
+    const validos = a.origem === "legado" || a.tempos.length < 2 ? a.tempos : a.tempos.slice(1);
+    const media = validos.length ? validos.reduce((x, y) => x + y, 0) / validos.length : null;
+    return `<tr data-id="${a.id}" class="${a.avisos ? "suspeita" : ""}"><td>${dataBR(a.data)}</td><td>${a.faixa}</td><td class="n">${a.numero}</td>
+      <td>${esc(a.nome)}</td><td>${esc(a.observacao)}</td><td>${esc(a.tipo)}</td><td class="n">${num(a.densidade, 2)}</td>
+      <td class="n">${num(a.massa_g, 2)}</td><td class="n">${num(a.porosidade, 3)}</td><td class="n">${num(a.temperatura_c, 1)}</td>
+      <td class="n">${num(media, 2)}</td><td class="n"><b>${a.blaine ?? "—"}</b></td>
+      <td>${a.origem === "legado" ? '<span class="marca-leg">app antigo</span> ' : ""}${a.avisos ? `<span class="marca-av" title="${esc(a.avisos)}">aviso</span>` : ""}</td></tr>`;
+  }).join("") || `<tr><td colspan="13" class="vazio">Nenhuma análise encontrada.</td></tr>`;
+}
+$("hLista").addEventListener("click", (ev) => { const tr = ev.target.closest("tr[data-id]"); if (tr) detalhar(tr.dataset.id); });
+$("bExportar").addEventListener("click", () => exportarHistorico("csv"));
+$("bExportarXlsx").addEventListener("click", () => exportarHistorico("xlsx"));
+async function exportarHistorico(formato) {
+  status("Exportando...");
+  try { const r = await api("POST", "/api/exportar", {formato, filtros: filtrosHistorico()}); status("Exportado: " + r.arquivo); abrirAviso("Exportação concluída", `Arquivo salvo em:<br><code>${esc(r.arquivo)}</code>`, r.arquivo.replace(/[\\/][^\\/]+$/, "")); }
+  catch (e) { status(e.message); }
+}
+$("bImportar").addEventListener("click", () => {
+  $("janela").innerHTML = `<h3 style="margin-top:0">Importar histórico do app antigo</h3>
+    <p class="nota" style="font-size:12.5px">Escolha a pasta que contém os arquivos <b>.mb1</b>, <b>.mb2</b> e <b>.mb3</b> do WinBlaine (subpastas incluídas). Cada análise é recalculada e as suspeitas ficam marcadas. Importar de novo a mesma pasta não duplica registros.</p>
+    <div class="filtros"><input type="text" id="iPasta" placeholder="ex.: D:\\Projetos\\BLAINE_WIN11\\legado" style="flex:1">
+    ${window.pywebview ? '<button class="btn" id="iEscolher">Procurar…</button>' : ""}</div>
+    <div id="iMsg"></div>
+    <div class="botoes"><button class="btn pri" id="iIniciar">Importar</button><button class="btn" onclick="fecharJanela()">Fechar</button></div>`;
+  $("fundo").classList.add("aberto");
+  if ($("iEscolher")) $("iEscolher").addEventListener("click", async () => { const p = await window.pywebview.api.escolher_pasta(); if (p) $("iPasta").value = p; });
+  $("iIniciar").addEventListener("click", async () => {
+    msg("iMsg", "nota", "Importando...");
+    try {
+      const r = await api("POST", "/api/importar", {pasta: $("iPasta").value});
+      msg("iMsg", "ok-msg", `${r.arquivos} arquivo(s) lidos: ${r.importadas} análises importadas (${r.suspeitas} com aviso), ${r.repetidas} já existiam.` +
+        (r.erros.length ? ` Arquivos com erro: ${r.erros.join("; ")}` : ""));
+      await carregarEstado(); carregarHistorico();
+    } catch (e) { msg("iMsg", "erro-msg", e.message); }
+  });
+});
+function abrirAviso(titulo, html, pasta) {
+  $("janela").innerHTML = `<h3 style="margin-top:0">${esc(titulo)}</h3><p>${html}</p><div class="botoes">
+    <button class="btn" id="aPasta">Abrir pasta</button><button class="btn pri" onclick="fecharJanela()">OK</button></div>`;
+  $("fundo").classList.add("aberto");
+  $("aPasta").addEventListener("click", () => api("POST", "/api/abrir-pasta", {pasta}));
+}
+
+// ---------- torre e materiais
+async function carregarPortas() {
+  const d = await api("GET", "/api/portas");
+  PORTAS = d.portas;
+  const atual = EST.equipamento.porta;
+  const itens = [{nome: "SIMULADOR", descricao: "Torre simulada, para treino e testes", adaptador: ""}].concat(PORTAS);
+  $("listaPortas").innerHTML = itens.map((p) => `<div class="porta${p.nome === atual ? " sel" : ""}">
+    <div><b>${p.nome === "SIMULADOR" ? "Simulador" : esc(p.nome)}</b><small>${esc(p.descricao)}${p.adaptador ? " · " + esc(p.adaptador) : ""}</small></div>
+    ${p.nome === atual ? '<span class="nota" style="margin:0">em uso</span>' : `<button class="btn peq" data-porta="${esc(p.nome)}">Usar</button>`}</div>`).join("")
+    + (PORTAS.length ? "" : `<div class="alerta">Nenhuma porta COM encontrada. Conecte o adaptador USB/serial e clique em Atualizar.</div>`);
+}
+$("bAtualizarPortas").addEventListener("click", carregarPortas);
+$("listaPortas").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-porta]"); if (!b) return;
+  await api("POST", "/api/porta", {porta: b.dataset.porta});
+  await carregarEstado(); carregarPortas(); msg("pMsg", "", "");
+});
+async function rodarTrabalhoPorta(rota) {
+  msg("pMsg", "nota", "Aguarde...");
+  medindo(true);
+  try {
+    const t = await api("POST", rota, {});
+    trabalhoAtual = t.id;
+    const fim = await acompanhar(t.id, (j) => msg("pMsg", "nota", j.mensagem));
+    msg("pMsg", fim.estado === "concluido" ? "ok-msg" : "erro-msg", fim.mensagem);
+    await carregarEstado(); carregarPortas();
+    atualizarChip(fim.estado === "concluido" ? (EST.equipamento.porta === "SIMULADOR" ? "sim" : "ok") : "erro");
+  } catch (e) { msg("pMsg", "erro-msg", e.message); }
+  finally { medindo(false); trabalhoAtual = null; }
+}
+$("bDetectar").addEventListener("click", () => rodarTrabalhoPorta("/api/detectar"));
+$("bVerificar").addEventListener("click", () => rodarTrabalhoPorta("/api/verificar"));
+$("bSalvarSim").addEventListener("click", async () => {
+  const lista = $("sTempos").value.split(/[;\s]+/).filter(Boolean).map(Number);
+  if (!lista.length || lista.some((x) => !(x > 0))) return status("Tempos do simulador inválidos.");
+  await api("POST", "/api/config", {tempos_simulador: JSON.stringify(lista.map(Math.round))});
+  status("Tempos do simulador salvos.");
+});
+$("bSalvarMat").addEventListener("click", async () => {
+  try { await api("POST", "/api/material", {nome: $("matNome").value, densidade: $("matDens").value}); $("matNome").value = ""; $("matDens").value = ""; await carregarEstado(); }
+  catch (e) { status(e.message); }
+});
+$("matLista").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-excluir]"); if (!b) return;
+  if (b.dataset.confirmar !== "1") { b.dataset.confirmar = "1"; b.textContent = "Confirmar"; return; }
+  await api("POST", "/api/material/excluir", {nome: b.dataset.excluir}); carregarEstado();
+});
+let editandoNovoEq = false;
+$("eqAtivo").addEventListener("change", async () => {
+  if (trabalhoAtual) return;
+  editandoNovoEq = false;
+  await api("POST", "/api/equipamento/ativar", {id: Number($("eqAtivo").value)});
+  $("cVol").value = ""; await carregarEstado(); carregarPortas(); carregarCalibracoes(); msg("eqMsg", "", "");
+});
+$("bNovoEq").addEventListener("click", () => {
+  editandoNovoEq = true;
+  $("eqNome").value = ""; $("eqSerie").value = ""; $("eqObs").value = ""; $("eqNome").focus();
+  msg("eqMsg", "nota", "Preencha e salve: o novo equipamento passa a ser o equipamento em uso.");
+});
+$("bSalvarEq").addEventListener("click", async () => {
+  const corpo = {nome: $("eqNome").value, modelo: $("eqModelo").value, serie: $("eqSerie").value, observacao: $("eqObs").value,
+                 porta: editandoNovoEq ? "SIMULADOR" : EST.equipamento.porta};
+  if (!editandoNovoEq) corpo.id = EST.equipamento.id; else corpo.ativar = true;
+  try { await api("POST", "/api/equipamento", corpo); editandoNovoEq = false; $("cVol").value = ""; await carregarEstado(); carregarPortas(); msg("eqMsg", "ok-msg", "Equipamento salvo."); }
+  catch (e) { msg("eqMsg", "erro-msg", e.message); }
+});
+$("bAbrirPasta").addEventListener("click", () => api("POST", "/api/abrir-pasta", {}));
+
+carregarEstado().catch((e) => { status(e.message); msg("mMsg", "erro-msg", e.message); });
+</script>
+</body>
+</html>

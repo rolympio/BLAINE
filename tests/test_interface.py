@@ -1,0 +1,170 @@
+import json
+import os
+import threading
+import time
+import urllib.error
+import urllib.request
+
+import pytest
+
+from blaine import servico as sv
+from blaine.banco import Banco
+from blaine.servico import Servico
+from blaine.servidor import criar_servidor
+
+DADOS = os.path.join(os.path.dirname(__file__), "dados")
+CAL = dict(faixa=1, data="2026-12-01", cilindro="1", volume_cm3=7.95, diametro_mm=12.7, densidade_padrao=3.15,
+           superficie_padrao=3500, porosidade_padrao=0.5, temperatura_c=22, constante=2.0474, origem="medida")
+
+
+@pytest.fixture
+def banco(tmp_path):
+    b = Banco(str(tmp_path / "t.db"))
+    yield b
+    b.fechar()
+
+
+@pytest.fixture
+def app(banco, tmp_path, monkeypatch):
+    monkeypatch.setenv("BLAINE_DADOS", str(tmp_path))
+    srv, token = criar_servidor(0, banco, Servico(banco, atraso_simulador=0))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = "http://127.0.0.1:%d" % srv.server_address[1]
+
+    def chamar(metodo, rota, corpo=None, token_=token):
+        req = urllib.request.Request(base + rota, method=metodo, headers={"X-Token": token_},
+                                     data=json.dumps(corpo).encode() if corpo is not None else None)
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    yield chamar
+    srv.shutdown()
+    srv.server_close()
+
+
+def esperar(chamar, id_):
+    for _ in range(200):
+        _, t = chamar("GET", "/api/trabalho?id=" + id_)
+        if t["estado"] != "rodando":
+            return t
+        time.sleep(0.02)
+    raise AssertionError("trabalho não terminou")
+
+
+def test_api_exige_token(app):
+    codigo, dados = app("GET", "/api/estado", token_="errado")
+    assert codigo == 403
+
+
+def test_pagina_tem_nome_do_app(app):
+    codigo, estado = app("GET", "/api/estado")
+    assert codigo == 200 and estado["app"] == "PelletLab Blaine"
+
+
+def test_medicao_simulada_grava_com_rastreabilidade(app, banco):
+    banco.salvar_calibracao(CAL)
+    banco.salvar_config({"operador": "Ricardo"})
+    codigo, t = app("POST", "/api/medir", {"faixa": 1, "nome": "PF-01", "tipo": "Pellet feed", "densidade": "3,15",
+                                           "massa_g": "12,52", "temperatura_c": "22", "medicoes": 3})
+    assert codigo == 200, t
+    t = esperar(app, t["id"])
+    assert t["estado"] == "concluido", t
+    r = t["resultado"]
+    assert r["tempos"] == [74.63, 75.06, 75.09]
+    assert r["blaine"] is not None and r["avisos"] == []
+    _, a = app("GET", "/api/analise?id=%d" % r["id"])
+    assert a["operador"] == "Ricardo" and a["porta"] == "SIMULADOR" and a["tempos_ms"] == [74631, 75065, 75092]
+    assert a["calibracao"]["constante"] == 2.0474 and a["versao_app"]
+
+
+def test_medicao_sem_calibracao_e_recusada(app):
+    codigo, dados = app("POST", "/api/medir", {"faixa": 2, "densidade": "5,18", "massa_g": "20,6", "temperatura_c": 22})
+    assert codigo == 400 and "calibração" in dados["erro"]
+
+
+def test_tempos_curtos_nao_publicam_resultado(banco):
+    banco.salvar_calibracao(CAL)
+    p = sv.preparar_analise(banco, {"faixa": 1, "densidade": 3.15, "massa_g": 12.52, "temperatura_c": 22})
+    r = sv.calcular_analise(p, [74.93, 0.15])
+    assert r["blaine"] is None and r["avisos"]
+
+
+def test_calibracao_reproduz_a_constante(app):
+    _, t = app("POST", "/api/calibrar", {"faixa": 1, "volume_cm3": 7.95, "diametro_mm": 12.7, "superficie_padrao": 3500,
+                                         "densidade_padrao": 3.15, "porosidade_padrao": 0.5, "temperatura_c": 22,
+                                         "lote_padrao": "L-1", "medicoes": 3})
+    t = esperar(app, t["id"])
+    assert t["estado"] == "concluido", t
+    codigo, salvo = app("POST", "/api/calibracao/salvar", t["resultado"])
+    assert codigo == 200
+    _, est = app("GET", "/api/estado")
+    assert est["calibracoes"]["1"]["lote_padrao"] == "L-1"
+    assert est["calibracoes"]["1"]["massa_padrao_g"] == pytest.approx(12.521, abs=0.001)
+
+
+def test_detectar_porta_acha_a_torre(banco, monkeypatch):
+    monkeypatch.setattr(sv, "listar_portas", lambda: [{"nome": "COM7"}, {"nome": "COM9"}])
+
+    def abrir(nome):
+        return sv.TorreSimuladaLenta(atraso_s=0, ligada=(nome == "COM9"))
+
+    s = Servico(banco, abrir=abrir, atraso_simulador=0)
+    t = s.detectar_porta()
+    for _ in range(500):
+        if t.estado != "rodando":
+            break
+        time.sleep(0.02)
+    assert t.estado == "concluido", t.mensagem
+    assert banco.equipamento()["porta"] == "COM9"
+
+
+def test_detectar_nao_testa_porta_de_outro_equipamento(banco, monkeypatch):
+    monkeypatch.setattr(sv, "listar_portas", lambda: [{"nome": "COM7"}, {"nome": "COM9"}])
+    banco.salvar_equipamento({"nome": "Blaine 2", "modelo": "pc-blaine-star", "porta": "COM9"})
+    abertas = []
+
+    def abrir(nome):
+        abertas.append(nome)
+        return sv.TorreSimuladaLenta(atraso_s=0, ligada=False)
+
+    t = Servico(banco, abrir=abrir, atraso_simulador=0).detectar_porta()
+    for _ in range(500):
+        if t.estado != "rodando":
+            break
+        time.sleep(0.02)
+    assert t.estado == "erro" and abertas == ["COM7"]
+
+
+def test_analise_registra_equipamento(banco):
+    banco.salvar_calibracao(CAL)
+    novo = banco.salvar_equipamento({"nome": "Blaine 2", "modelo": "pc-blaine-star"})
+    assert banco.calibracao_ativa(1, novo) is None  # calibração é por equipamento
+    id_ = banco.salvar_analise(dict(faixa=1, data="2026-12-01", densidade=5.18, massa_g=20.6, porosidade=0.5,
+                                    temperatura_c=22, tempos=[6.5], constante=2.0, blaine=530))
+    assert banco.analise(id_)["equipamento"] == "Torre PC-Blaine Star"
+
+
+def test_importar_legado_nao_duplica_e_ordena(banco):
+    r1 = banco.importar_legado(DADOS)
+    r2 = banco.importar_legado(DADOS)
+    assert r1["importadas"] > 0 and r2["importadas"] == 0 and r2["repetidas"] == r1["importadas"]
+    por_dens = banco.analises(ordem="densidade", decrescente=False)["analises"]
+    assert [a["densidade"] for a in por_dens] == sorted(a["densidade"] for a in por_dens)
+    assert banco.materiais()
+
+
+def test_exportar_xlsx_e_csv(banco, tmp_path, monkeypatch):
+    monkeypatch.setenv("BLAINE_DADOS", str(tmp_path))
+    from blaine.exportar import exportar
+    banco.importar_legado(DADOS)
+    x = exportar(banco, "xlsx")
+    c = exportar(banco, "csv")
+    from openpyxl import load_workbook
+    wb = load_workbook(x)
+    assert wb.sheetnames == ["Análises", "Calibrações", "Sobre"]
+    assert wb["Análises"].max_row > 1
+    with open(c, encoding="utf-8-sig") as f:
+        assert f.readline().startswith("Data;")

@@ -1,0 +1,184 @@
+"""Servidor local (127.0.0.1) que liga a interface web ao núcleo, no mesmo modelo do MicroscopiaAI.
+
+Toda rota /api exige o cabeçalho X-Token com o token da sessão.
+"""
+
+import json
+import logging
+import os
+import secrets
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, Dict, Optional, Tuple
+from urllib.parse import parse_qs, urlparse
+
+from . import __version__
+from .banco import Banco, pasta_dados
+from .equipamentos import listar_modelos
+from .exportar import exportar
+from .protocolo import ErroTorre
+from .servico import SIMULADOR, Servico, listar_portas
+
+LOG = logging.getLogger("pelletlab_blaine")
+WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
+NOME_APP = "PelletLab Blaine"
+
+
+class Estado:
+    def __init__(self, banco: Banco, servico: Servico, token: str):
+        self.banco = banco
+        self.servico = servico
+        self.token = token
+
+
+def filtros_historico(q: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "texto": q.get("texto", ""), "faixa": int(q["faixa"]) if q.get("faixa") else None,
+        "so_suspeitas": q.get("suspeitas") in ("1", 1, True), "ordem": q.get("ordem", "data"),
+        "decrescente": q.get("dec", "1") in ("1", 1, True), "desde": q.get("desde", ""), "ate": q.get("ate", ""),
+        "material": q.get("material", ""),
+        "equipamento_id": int(q["equipamento"]) if q.get("equipamento") else None,
+    }
+
+
+def rotear(est: Estado, metodo: str, rota: str, consulta: Dict[str, str], corpo: Dict[str, Any]) -> Any:
+    b, s = est.banco, est.servico
+    if metodo == "GET":
+        if rota == "/api/estado":
+            faixas = {str(f): b.calibracao_ativa(f) for f in (1, 2, 3)}
+            return {"app": NOME_APP, "versao": __version__, "config": b.config(), "materiais": b.materiais(),
+                    "calibracoes": faixas, "pasta_dados": pasta_dados(), "equipamento": b.equipamento(),
+                    "equipamentos": b.equipamentos(), "modelos": listar_modelos()}
+        if rota == "/api/portas":
+            return {"portas": listar_portas(), "simulador": SIMULADOR}
+        if rota == "/api/trabalho":
+            t = s.trabalhos.get(consulta.get("id", ""))
+            if not t:
+                raise KeyError("trabalho")
+            return t.json()
+        if rota == "/api/analises":
+            return b.analises(limite=int(consulta.get("limite", 500)), deslocamento=int(consulta.get("deslocamento", 0)),
+                              **filtros_historico(consulta))
+        if rota == "/api/analise":
+            a = b.analise(int(consulta.get("id", 0)))
+            if not a:
+                raise KeyError("análise")
+            return a
+        if rota == "/api/calibracoes":
+            return {"calibracoes": b.calibracoes()}
+    if metodo == "POST":
+        if rota == "/api/config":
+            return b.salvar_config(corpo)
+        if rota == "/api/equipamento":
+            id_ = b.salvar_equipamento(corpo)
+            if corpo.get("ativar"):
+                b.salvar_config({"equipamento_id": id_})
+            return {"id": id_}
+        if rota == "/api/equipamento/ativar":
+            b.salvar_config({"equipamento_id": int(corpo.get("id"))})
+            return {"equipamento": b.equipamento()}
+        if rota == "/api/porta":
+            b.definir_porta(b.equipamento()["id"], str(corpo.get("porta") or SIMULADOR))
+            return {"equipamento": b.equipamento()}
+        if rota == "/api/material":
+            b.salvar_material(corpo.get("nome"), float(str(corpo.get("densidade")).replace(",", ".")))
+            return {"materiais": b.materiais()}
+        if rota == "/api/material/excluir":
+            b.excluir_material(corpo.get("nome"))
+            return {"materiais": b.materiais()}
+        if rota == "/api/detectar":
+            return s.detectar_porta().json()
+        if rota == "/api/verificar":
+            return s.verificar(corpo.get("porta")).json()
+        if rota == "/api/medir":
+            return s.medir_analise(corpo).json()
+        if rota == "/api/calibrar":
+            return s.medir_calibracao(corpo).json()
+        if rota == "/api/calibracao/salvar":
+            dados = dict(corpo)
+            dados.pop("avisos", None)
+            dados.pop("tempo_medio_s", None)
+            return {"id": b.salvar_calibracao(dados)}
+        if rota == "/api/cancelar":
+            return s.cancelar(corpo.get("id", ""))
+        if rota == "/api/analise/excluir":
+            b.excluir_analise(int(corpo.get("id")))
+            return {"ok": True}
+        if rota == "/api/importar":
+            return b.importar_legado(str(corpo.get("pasta") or "").strip().strip('"'))
+        if rota == "/api/exportar":
+            formato = "csv" if corpo.get("formato") == "csv" else "xlsx"
+            return {"arquivo": exportar(b, formato, filtros_historico(corpo.get("filtros") or {}))}
+        if rota == "/api/abrir-pasta":
+            alvo = corpo.get("pasta") or pasta_dados()
+            if hasattr(os, "startfile") and os.path.isdir(alvo):
+                os.startfile(alvo)  # noqa: S606 - pasta local do próprio app
+            return {"ok": True}
+    raise LookupError(rota)
+
+
+class Manipulador(BaseHTTPRequestHandler):
+    est: Estado = None  # definido em criar_servidor
+    server_version = "PelletLabBlaine"
+
+    def log_message(self, formato, *args):  # silencia o log padrão no console
+        LOG.debug("http " + formato, *args)
+
+    def _responder(self, codigo: int, dados: bytes, tipo: str) -> None:
+        self.send_response(codigo)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Content-Length", str(len(dados)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(dados)
+
+    def _json(self, codigo: int, obj: Any) -> None:
+        self._responder(codigo, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+
+    def _api(self, metodo: str) -> None:
+        url = urlparse(self.path)
+        if not secrets.compare_digest(self.headers.get("X-Token", ""), self.est.token):
+            return self._json(403, {"erro": "Sessão inválida. Feche e abra o programa novamente."})
+        consulta = {k: v[-1] for k, v in parse_qs(url.query).items()}
+        corpo = {}
+        if metodo == "POST":
+            n = int(self.headers.get("Content-Length") or 0)
+            if n:
+                corpo = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
+        try:
+            self._json(200, rotear(self.est, metodo, url.path, consulta, corpo))
+        except LookupError as exc:
+            self._json(404, {"erro": "Não encontrado: %s" % exc})
+        except (ValueError, ErroTorre) as exc:
+            self._json(400, {"erro": str(exc)})
+        except Exception as exc:  # noqa: BLE001
+            LOG.exception("erro na rota %s", url.path)
+            self._json(500, {"erro": "Erro interno: %s" % exc})
+
+    def do_GET(self):  # noqa: N802
+        url = urlparse(self.path)
+        if url.path.startswith("/api/"):
+            return self._api("GET")
+        nome = "index.html" if url.path in ("/", "/index.html") else url.path.lstrip("/")
+        caminho = os.path.normpath(os.path.join(WEB, nome))
+        if not caminho.startswith(WEB) or not os.path.isfile(caminho):
+            return self._responder(404, b"nao encontrado", "text/plain")
+        tipos = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css",
+                 ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon"}
+        with open(caminho, "rb") as f:
+            self._responder(200, f.read(), tipos.get(os.path.splitext(caminho)[1], "application/octet-stream"))
+
+    def do_POST(self):  # noqa: N802
+        if urlparse(self.path).path.startswith("/api/"):
+            return self._api("POST")
+        self._responder(404, b"nao encontrado", "text/plain")
+
+
+def criar_servidor(porta: int = 0, banco: Optional[Banco] = None, servico: Optional[Servico] = None
+                   ) -> Tuple[ThreadingHTTPServer, str]:
+    banco = banco or Banco()
+    servico = servico or Servico(banco)
+    token = secrets.token_urlsafe(24)
+    manip = type("ManipuladorSessao", (Manipulador,), {"est": Estado(banco, servico, token)})
+    srv = ThreadingHTTPServer(("127.0.0.1", porta), manip)
+    srv.daemon_threads = True
+    return srv, token
