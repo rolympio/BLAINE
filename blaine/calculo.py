@@ -84,3 +84,31 @@ def superficie_especifica(
 def arredondar_blaine(valor: float) -> int:
     """Arredonda para a dezena de cm²/g (meio para cima), como o relatório antigo."""
     return int(math.floor(valor / 10.0 + 0.5) * 10)
+
+
+TEMPO_MINIMO_S = 5.0          # abaixo disso a medição é de cilindro vazio ou disparo em falso
+TOLERANCIA_REPETICAO = 0.01   # 1%: nas capturas, repetições variaram no máximo 0,6%
+
+
+def problemas_nos_tempos(
+    tempos: Sequence[float],
+    tempo_minimo: float = TEMPO_MINIMO_S,
+    tolerancia: float = TOLERANCIA_REPETICAO,
+) -> list:
+    """Lista os problemas dos tempos válidos (sem Time 0). Lista vazia = medição aceitável.
+
+    O app antigo aceitou 74,93 s e 0,15 s e publicou 1260 cm²/g sem aviso; o novo recusa.
+    """
+    validos = tempos_validos(tempos)
+    problemas = []
+    for i, t in enumerate(validos, start=1 if len(tempos) > 1 else 0):
+        if t < tempo_minimo:
+            problemas.append(f"Time {i} = {t:.2f} s está abaixo de {tempo_minimo:.0f} s (cilindro vazio?)")
+    if len(validos) > 1:
+        media = sum(validos) / len(validos)
+        dispersao = (max(validos) - min(validos)) / media if media else float("inf")
+        if dispersao > tolerancia:
+            problemas.append(
+                f"Os tempos diferem {dispersao * 100:.1f}% entre si (limite {tolerancia * 100:.0f}%). Repita a medição."
+            )
+    return problemas

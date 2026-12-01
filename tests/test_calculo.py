@@ -51,3 +51,15 @@ def test_blaine_igual_ao_app_antigo(constante, tempos, temperatura, esperado):
 def test_arredondamento_meio_para_cima():
     assert calculo.arredondar_blaine(1785.0) == 1790
     assert calculo.arredondar_blaine(1784.9) == 1780
+
+
+def test_rejeita_medicao_que_o_app_antigo_aceitou():
+    # Print de 01/12: Time1 74,93 s e Time2 0,15 s viraram 1260 cm²/g sem aviso
+    problemas = calculo.problemas_nos_tempos([74.46, 74.93, 0.15])
+    assert any("abaixo" in p for p in problemas)
+    assert any("diferem" in p for p in problemas)
+
+
+def test_aceita_repeticoes_normais():
+    assert calculo.problemas_nos_tempos([74.63, 75.06, 75.09]) == []
+    assert calculo.problemas_nos_tempos([74.75]) == []

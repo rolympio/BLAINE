@@ -113,3 +113,16 @@ Falta confirmar a tabela exata de viscosidade × temperatura que o app usa, e se
 1. e-Correction ligada: só se o laboratório usa.
 2. Significado exato da resposta `3` ao `0x05` e do campo "Residual Distance" (ds).
 3. Balança e impressão serial, se usadas.
+
+## 7. Arquivos de histórico do app antigo (.mb1, .mb2, .mb3) [Certo]
+
+- Uma extensão por faixa de medição: `.mb1` (Range 1), `.mb2` (Range 2), `.mb3` (Range 3).
+- Texto puro, separador `;`, vírgula decimal, linhas terminadas em CR.
+- Linha 1 (calibração): `K; data; nº cilindro; volume; diâmetro; densidade padrão; S padrão; porosidade padrão; temp. calibração;`
+- Cada análise: `1; nº; data; nome; observação; tipo; densidade; massa; ds; porosidade; temp; Time1; Time2; Blaine; flag;`
+- Os tipos de cimento (PZ-HS, PZ, EPZ, HOZ, TRZ, Dreibi, TrHoz, Quarzsand) e as calibrações por faixa ficam no registro, em `HKCU\Software\ZEB\WinBlaine\Cements` e `...\Calibration\`.
+- Leitor: `blaine/legado.py`.
+
+## 8. Validação que o app antigo não faz [Certo]
+
+Em 01/12/2026 o app antigo aceitou Time 1 = 74,93 s e Time 2 = 0,15 s, fez a média (37,54 s) e publicou 1260 cm²/g sem aviso. O registro foi gravado no .mb3. O app novo recusa tempos abaixo de 5 s e repetições que diferem mais de 1% (`calculo.problemas_nos_tempos`).
