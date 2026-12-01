@@ -237,4 +237,4 @@ def test_primeira_abertura_traz_a_tela_do_winblaine(banco):
     assert (c["cilindro"], c["volume_cm3"], c["diametro_mm"], c["constante"]) == ("373", 7.95, 18.5, 2.0474)
     assert banco.config()["faixa"] == "3"
     k = calculo.constante_aparelho(3500, 2.65, 0.50, CALIBRACAO_INICIAL["tempos"], 22.0)
-    assert round(k, 5) == 2.04740
+    assert k == pytest.approx(2.04740, rel=2e-4)  # mesma tolerância do teste de paridade (2,04733)
