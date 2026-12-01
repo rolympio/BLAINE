@@ -1,6 +1,6 @@
 [project]
 name = "blaine"
-version = "0.5.4"
+version = "0.5.5"
 description = "Novo WinBlaine: comunicação com a torre PC-Blaine Star e cálculo Blaine"
 requires-python = ">=3.8"
 dependencies = ["pyserial>=3.5", "openpyxl>=3.0", "fpdf2>=2.7"]

@@ -284,3 +284,17 @@ def test_migracao_traz_materiais_e_historico_sem_calibracao_do_reg(banco, tmp_pa
     assert r["materiais"] == 1 and r["historico"]["importadas"] > 0
     assert banco.calibracao_ativa(3)["constante"] == 2.0474  # o .reg não traz calibração
     assert banco.migrar_legado([str(pasta)]) is None
+
+
+def test_materiais_da_literatura_sem_sobrescrever_o_laboratorio(tmp_path, monkeypatch):
+    monkeypatch.setenv("BLAINE_DADOS", str(tmp_path))
+    from blaine.banco import Banco
+    from blaine import materiais_literatura as lit
+    b = Banco(str(tmp_path / "b.db"))
+    b.salvar_material("Hematita (Fe2O3)", 5.10)  # o laboratório mediu e cadastrou com o mesmo nome
+    b2 = Banco(str(tmp_path / "b.db"))  # reabrir não duplica nem sobrescreve
+    mats = {m["nome"]: m for m in b2.materiais()}
+    assert mats["Hematita (Fe2O3)"]["densidade"] == 5.10 and mats["Hematita (Fe2O3)"]["origem"] == "laboratório"
+    assert mats["Magnetita (Fe3O4)"]["origem"] == "literatura" and mats["Magnetita (Fe3O4)"]["referencia"]
+    assert sum(1 for m in mats.values() if m["origem"] == "literatura") == len(lit.MATERIAIS) - 1
+    assert all(0.5 < d < 25 for _, d, *_ in lit.MATERIAIS)

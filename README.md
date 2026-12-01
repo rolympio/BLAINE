@@ -8,7 +8,7 @@ Mesma tecnologia do MicroscopiaAI: núcleo em Python, interface web numa janela 
 executável gerado com PyInstaller, distribuído por um instalador Inno Setup que já instala o driver
 USB/serial CP210x da torre.
 
-Versão atual: **0.5.4** (ver [CHANGELOG.md](CHANGELOG.md)).
+Versão atual: **0.5.5** (ver [CHANGELOG.md](CHANGELOG.md)).
 
 ## O que o programa faz
 
