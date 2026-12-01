@@ -103,3 +103,13 @@ def test_suspeitos_exigem_avaliacao_do_operador(tmp_path, monkeypatch):
     from blaine import relatorio_multi
     d = relatorio_multi.montar(b, serie_id=s["id"])
     assert [a["id"] for a in d["analises"]] == [ok1, ok1 + 1, novo] and d["retiradas"][0]["id"] == fora
+
+
+def test_relatorio_com_60_amostras_pagina_em_a4(tmp_path, monkeypatch):
+    monkeypatch.setenv("BLAINE_DADOS", str(tmp_path))
+    b = Banco(str(tmp_path / "b.db"))
+    ids = [_a(b, "Amostra %02d" % i, 1700 + i, [70.0 + i * 0.1, 70.2 + i * 0.1, 70.3 + i * 0.1]) for i in range(60)]
+    r = relatorio_multi.salvar(b, relatorio_multi.montar(b, ids=ids))
+    import re
+    paginas = len(re.findall(rb"/Type\s*/Page[^s]", open(r["pdf"], "rb").read()))
+    assert 3 <= paginas <= 8  # gráficos e tabela quebram em páginas A4, sem sair da folha

@@ -297,124 +297,134 @@ def gerar_pdf(banco: Banco, dados: Dict[str, Any], destino: str) -> str:
         ("Amplitude", _n(est["amplitude"], 0, " cm²/g")),
     ])
 
-    # gráfico 1: barras horizontais com o Blaine de cada amostra e a média
-    passo_linha = 6.0 if len(analises) <= 25 else 4.6
-    altura = len(analises) * passo_linha + 14
-    faixa("GRÁFICO 1 - SUPERFÍCIE ESPECÍFICA BLAINE POR AMOSTRA", altura)
+    # Gráficos paginados em A4: cada página recebe só as linhas que cabem nela (mesma escala em todas as partes),
+    # o cabeçalho da faixa se repete com "(continuação)" e nenhuma linha fica cortada entre páginas.
+    passo_linha = 6.0 if len(analises) <= 25 else 4.8
     rot_w, x0 = 52.0, 14.0 + 52.0
+
+    def partes(titulo: str, rodape_mm: float):
+        """Divide as amostras em blocos que cabem no espaço restante de cada página."""
+        i, primeira = 0, True
+        while i < len(analises):
+            disponivel = pdf.h - 18 - (pdf.get_y() + 9) - rodape_mm
+            linhas = int(disponivel // passo_linha)
+            if linhas < min(5, len(analises) - i):
+                pdf.add_page()
+                continue
+            faixa(titulo + ("" if primeira else " (continuação)"), 0)
+            yield i, analises[i:i + linhas]
+            i += linhas
+            primeira = False
+
+    def eixo(y0: float, alt_area: float, x_de, inicio: float, fim: float, passo: float, sufixo: str, casas: int, largura: float):
+        pdf.set_font(familia, "", 6.6)
+        v = inicio
+        while v <= fim + 1e-9:
+            x = x_de(v)
+            pdf.set_draw_color(*CINZA_GRADE)
+            pdf.line(x, y0, x, y0 + alt_area)
+            pdf.set_text_color(90, 90, 90)
+            pdf.set_xy(x - 10, y0 + alt_area + 0.8)
+            pdf.cell(20, 3, texto(_n(v, casas) + sufixo), align="C")
+            v += passo
+        pdf.set_draw_color(120, 120, 120)
+        pdf.line(x0, y0, x0, y0 + alt_area)
+
+    # gráfico 1: barras horizontais com o Blaine de cada amostra e a média
     w = 182.0 - rot_w - 16
     vals = [a["blaine"] for a in analises if a.get("blaine") is not None]
     topo = max(vals) if vals else 1
     passo = _passo_bonito(topo * 1.08)
     escala_max = passo * math.ceil(topo * 1.08 / passo)
-    y0 = pdf.get_y() + 1
-    alt_area = len(analises) * passo_linha
     pdf.set_line_width(0.15)
-    pdf.set_font(familia, "", 6.6)
-    v = 0.0
-    while v <= escala_max + 1e-9:
-        x = x0 + w * v / escala_max
-        pdf.set_draw_color(*CINZA_GRADE)
-        pdf.line(x, y0, x, y0 + alt_area)
-        pdf.set_text_color(90, 90, 90)
-        pdf.set_xy(x - 10, y0 + alt_area + 0.8)
-        pdf.cell(20, 3, texto(_n(v, 0)), align="C")
-        v += passo
-    for i, a in enumerate(analises):
-        y = y0 + i * passo_linha
-        pdf.set_text_color(0, 0, 0)
-        pdf.set_font(familia, "", 7.2)
-        pdf.set_xy(14, y + (passo_linha - 3.6) / 2)
-        pdf.cell(rot_w - 2, 3.6, cortar(_rotulo(a, i), rot_w - 2), align="R")
-        if a.get("blaine") is None:
+    for ini, bloco in partes("GRÁFICO 1 - SUPERFÍCIE ESPECÍFICA BLAINE POR AMOSTRA", 10):
+        y0 = pdf.get_y() + 1
+        alt_area = len(bloco) * passo_linha
+        eixo(y0, alt_area, lambda v: x0 + w * v / escala_max, 0.0, escala_max, passo, "", 0, w)
+        for k, a in enumerate(bloco):
+            i = ini + k
+            y = y0 + k * passo_linha
+            pdf.set_text_color(0, 0, 0)
+            pdf.set_font(familia, "", 7.2)
+            pdf.set_xy(14, y + (passo_linha - 3.6) / 2)
+            pdf.cell(rot_w - 2, 3.6, cortar(_rotulo(a, i), rot_w - 2), align="R")
+            if a.get("blaine") is None:
+                pdf.set_text_color(*VERMELHO)
+                pdf.set_xy(x0 + 1, y + (passo_linha - 3.6) / 2)
+                pdf.cell(40, 3.6, texto("medição recusada"))
+                continue
+            bw = w * a["blaine"] / escala_max
+            pdf.set_fill_color(*(AMBAR if a.get("suspeita") else AZUL))
+            pdf.rect(x0, y + passo_linha * 0.18, bw, passo_linha * 0.64, style="F")
+            pdf.set_font(familia, "B", 7)
+            pdf.set_xy(x0 + bw + 1, y + (passo_linha - 3.6) / 2)
+            pdf.cell(16, 3.6, texto(_n(a["blaine"], 0)))
+        if est["media"] is not None:
+            xm = x0 + w * est["media"] / escala_max
+            pdf.set_draw_color(*VERMELHO)
+            pdf.set_line_width(0.35)
+            pdf.set_dash_pattern(dash=1.2, gap=0.9)
+            pdf.line(xm, y0 - 1, xm, y0 + alt_area)
+            pdf.set_dash_pattern()
+            pdf.set_line_width(0.15)
             pdf.set_text_color(*VERMELHO)
-            pdf.set_xy(x0 + 1, y + (passo_linha - 3.6) / 2)
-            pdf.cell(40, 3.6, texto("medição recusada"))
-            continue
-        bw = w * a["blaine"] / escala_max
-        pdf.set_fill_color(*(AMBAR if a.get("suspeita") else AZUL))
-        pdf.rect(x0, y + passo_linha * 0.18, bw, passo_linha * 0.64, style="F")
-        pdf.set_font(familia, "B", 7)
-        pdf.set_xy(x0 + bw + 1, y + (passo_linha - 3.6) / 2)
-        pdf.cell(16, 3.6, texto(_n(a["blaine"], 0)))
-    pdf.set_draw_color(120, 120, 120)
-    pdf.line(x0, y0, x0, y0 + alt_area)
-    if est["media"] is not None:
-        xm = x0 + w * est["media"] / escala_max
-        pdf.set_draw_color(*VERMELHO)
-        pdf.set_line_width(0.35)
-        pdf.set_dash_pattern(dash=1.2, gap=0.9)
-        pdf.line(xm, y0 - 1, xm, y0 + alt_area)
-        pdf.set_dash_pattern()
-        pdf.set_line_width(0.15)
-        pdf.set_text_color(*VERMELHO)
-        pdf.set_font(familia, "B", 6.6)
-        pdf.set_xy(xm - 20, y0 + alt_area + 3.6)
-        pdf.cell(40, 3, texto("média %s" % _n(est["media"], 0)), align="C")
-    pdf.set_text_color(0, 0, 0)
-    pdf.set_y(y0 + alt_area + 8)
+            pdf.set_font(familia, "B", 6.6)
+            pdf.set_xy(xm - 20, y0 + alt_area + 3.6)
+            pdf.cell(40, 3, texto("média %s" % _n(est["media"], 0)), align="C")
+        pdf.set_text_color(0, 0, 0)
+        pdf.set_y(y0 + alt_area + 8)
 
     # gráfico 2: dispersão dos tempos de passagem de cada amostra
     todos = [t for a in analises for t in (a.get("tempos") or []) if t is not None]
     if todos:
-        altura = len(analises) * passo_linha + 18
-        faixa("GRÁFICO 2 - TEMPOS DE PASSAGEM POR AMOSTRA (REPETIÇÕES)", altura)
         tmin, tmax = min(todos), max(todos)
         folga = max(0.5, (tmax - tmin) * 0.08)
         passo = _passo_bonito(tmax - tmin + 2 * folga)
         inicio = max(0.0, passo * math.floor((tmin - folga) / passo))
         fim = passo * math.ceil((tmax + folga) / passo)
         w2 = 182.0 - rot_w - 22
-        y0 = pdf.get_y() + 1
-        alt_area = len(analises) * passo_linha
-        pdf.set_font(familia, "", 6.6)
-        v = inicio
-        while v <= fim + 1e-9:
-            x = x0 + w2 * (v - inicio) / (fim - inicio)
-            pdf.set_draw_color(*CINZA_GRADE)
-            pdf.line(x, y0, x, y0 + alt_area)
-            pdf.set_text_color(90, 90, 90)
-            pdf.set_xy(x - 10, y0 + alt_area + 0.8)
-            pdf.cell(20, 3, texto(_n(v, 1 if passo < 1 else 0) + " s"), align="C")
-            v += passo
-        for i, a in enumerate(analises):
-            y = y0 + i * passo_linha + passo_linha / 2
+
+        def xt(t):
+            return x0 + w2 * (t - inicio) / (fim - inicio)
+        for ini, bloco in partes("GRÁFICO 2 - TEMPOS DE PASSAGEM POR AMOSTRA (REPETIÇÕES)", 12):
+            y0 = pdf.get_y() + 1
+            alt_area = len(bloco) * passo_linha
+            eixo(y0, alt_area, xt, inicio, fim, passo, " s", 1 if passo < 1 else 0, w2)
+            for k, a in enumerate(bloco):
+                i = ini + k
+                y = y0 + k * passo_linha + passo_linha / 2
+                pdf.set_text_color(0, 0, 0)
+                pdf.set_font(familia, "", 7.2)
+                pdf.set_xy(14, y - 1.8)
+                pdf.cell(rot_w - 2, 3.6, cortar(_rotulo(a, i), rot_w - 2), align="R")
+                pdf.set_draw_color(*CINZA_GRADE)
+                pdf.line(x0, y, x0 + w2, y)
+                tempos = [t for t in (a.get("tempos") or []) if t is not None]
+                descarta = a.get("origem") != "legado" and len(tempos) > 1
+                for j, t in enumerate(tempos):
+                    if descarta and j == 0:
+                        pdf.set_draw_color(150, 150, 150)
+                        pdf.ellipse(xt(t) - 0.9, y - 0.9, 1.8, 1.8, style="D")
+                    else:
+                        pdf.set_fill_color(*AZUL)
+                        pdf.ellipse(xt(t) - 0.9, y - 0.9, 1.8, 1.8, style="F")
+                if a.get("tempo_medio_s"):
+                    pdf.set_draw_color(*VERMELHO)
+                    pdf.set_line_width(0.4)
+                    pdf.line(xt(a["tempo_medio_s"]), y - 1.8, xt(a["tempo_medio_s"]), y + 1.8)
+                    pdf.set_line_width(0.15)
+                pdf.set_font(familia, "", 6.4)
+                pdf.set_text_color(70, 70, 70)
+                pdf.set_xy(x0 + w2 + 1, y - 1.6)
+                cv = a.get("tempo_cv_pct")
+                pdf.cell(21, 3.2, texto("CV %s" % _n(cv, 2, "%") if cv is not None else ""))
+            pdf.set_y(y0 + alt_area + 5)
+            pdf.set_font(familia, "", 6.6)
+            pdf.set_text_color(80, 80, 80)
+            pdf.cell(0, 3.4, texto("● tempo usado na média   ○ Time 0 descartado   | média da amostra   "
+                                   "CV = coeficiente de variação dos tempos usados"), align="C",
+                     new_x="LMARGIN", new_y="NEXT")
             pdf.set_text_color(0, 0, 0)
-            pdf.set_font(familia, "", 7.2)
-            pdf.set_xy(14, y - 1.8)
-            pdf.cell(rot_w - 2, 3.6, cortar(_rotulo(a, i), rot_w - 2), align="R")
-            pdf.set_draw_color(*CINZA_GRADE)
-            pdf.line(x0, y, x0 + w2, y)
-            tempos = [t for t in (a.get("tempos") or []) if t is not None]
-            descarta = a.get("origem") != "legado" and len(tempos) > 1
-            for j, t in enumerate(tempos):
-                x = x0 + w2 * (t - inicio) / (fim - inicio)
-                if descarta and j == 0:
-                    pdf.set_draw_color(150, 150, 150)
-                    pdf.ellipse(x - 0.9, y - 0.9, 1.8, 1.8, style="D")
-                else:
-                    pdf.set_fill_color(*AZUL)
-                    pdf.ellipse(x - 0.9, y - 0.9, 1.8, 1.8, style="F")
-            if a.get("tempo_medio_s"):
-                x = x0 + w2 * (a["tempo_medio_s"] - inicio) / (fim - inicio)
-                pdf.set_draw_color(*VERMELHO)
-                pdf.set_line_width(0.4)
-                pdf.line(x, y - 1.8, x, y + 1.8)
-                pdf.set_line_width(0.15)
-            pdf.set_font(familia, "", 6.4)
-            pdf.set_text_color(70, 70, 70)
-            pdf.set_xy(x0 + w2 + 1, y - 1.6)
-            cv = a.get("tempo_cv_pct")
-            pdf.cell(21, 3.2, texto("CV %s" % _n(cv, 2, "%") if cv is not None else ""))
-        pdf.set_draw_color(120, 120, 120)
-        pdf.line(x0, y0, x0, y0 + alt_area)
-        pdf.set_y(y0 + alt_area + 5)
-        pdf.set_font(familia, "", 6.6)
-        pdf.set_text_color(80, 80, 80)
-        pdf.cell(0, 3.4, texto("● tempo usado na média   ○ Time 0 descartado   | média da amostra   "
-                               "CV = coeficiente de variação dos tempos usados"), align="C",
-                 new_x="LMARGIN", new_y="NEXT")
-        pdf.set_text_color(0, 0, 0)
 
     # tabela de resultados
     faixa("RESULTADOS POR AMOSTRA", 20)
@@ -463,6 +473,7 @@ def gerar_pdf(banco: Banco, dados: Dict[str, Any], destino: str) -> str:
         "(desvio padrão amostral, n−1). Cada amostra mantém o próprio relatório individual com a calibração utilizada."),
         new_x="LMARGIN", new_y="NEXT")
     pdf.set_text_color(0, 0, 0)
+    garantir(24)  # assinaturas sempre inteiras, na última página
     pdf.ln(14)
     pdf.set_font(familia, "", 8.2)
     y = pdf.get_y()
