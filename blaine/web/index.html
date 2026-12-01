@@ -121,6 +121,21 @@ tr.suspeita td:first-child{box-shadow:inset 3px 0 0 var(--alerta)}
 .f-aviso{margin:3px 0} .f-metodo{color:#555;font-size:10px;margin-top:12px}
 .f-assin{display:flex;justify-content:space-around;margin-top:46px} .f-assin div{border-top:1px solid #333;width:38%;text-align:center;padding-top:3px}
 .f-rodape{text-align:center;color:#666;font-size:9px;margin-top:20px}
+/* multi teste */
+.multi{border-color:var(--linha2)}
+.multi.ativo{border-color:#4a8fff;background:linear-gradient(180deg,rgba(47,128,255,.16),#101c32);box-shadow:0 0 0 1px rgba(47,128,255,.25)}
+.multi .serie-nome{font-size:15px;font-weight:650;color:var(--texto)}
+.multi .serie-lista{margin-top:8px;max-height:180px;overflow:auto;border:1px solid var(--linha);border-radius:8px}
+.multi .serie-lista table td{padding:4px 8px}
+.selbar{display:none;align-items:center;gap:10px;padding:8px 12px;border:1px solid #4a8fff;border-radius:9px;background:rgba(47,128,255,.12)}
+.selbar.ativo{display:flex}
+td.sel,th.sel{width:28px;text-align:center;padding-left:6px;padding-right:4px}
+td.sel input,th.sel input{cursor:pointer;accent-color:var(--azul)}
+tr.marcada td{background:rgba(47,128,255,.10)}
+.marca-serie{font-size:10.5px;padding:1px 6px;border-radius:6px;background:rgba(63,208,224,.12);color:var(--ciano)}
+.f-graf{margin:4px 0 2px} .f-graf svg{width:100%;height:auto;display:block}
+.f-legenda{text-align:center;font-size:10px;color:#555;margin-top:2px}
+.tt td.l{text-align:left} .tt td.r{text-align:right} .tt td.b{font-weight:700}
 /* janela de detalhe */
 .fundo{position:fixed;inset:0;background:rgba(3,8,18,.7);display:none;align-items:center;justify-content:center;z-index:10}
 .fundo.aberto{display:flex}
@@ -168,6 +183,21 @@ tr.suspeita td:first-child{box-shadow:inset 3px 0 0 var(--alerta)}
     <!-- ================= MEDIÇÃO ================= -->
     <section class="vista v3 sel" id="v-medicao">
       <div class="col">
+        <div class="cartao multi" id="multiCartao">
+          <h3>Multi teste <span class="marca-serie" id="multiChip" style="display:none"></span></h3>
+          <div id="multiInativo">
+            <div class="nota" style="margin-top:0">Meça várias amostras em sequência e gere um relatório único com gráficos.</div>
+            <div class="filtros" style="margin-top:8px"><input type="text" id="multiNome" maxlength="80" placeholder="Nome da série (lote, campanha...)" style="flex:1">
+              <button class="btn" id="bMultiIniciar">Iniciar</button></div>
+          </div>
+          <div id="multiAtivo" style="display:none">
+            <div class="serie-nome" id="multiTitulo"></div>
+            <div class="nota" style="margin-top:2px">Cada medição entra nesta série. Troque o nome da amostra e meça a próxima.</div>
+            <div class="serie-lista" id="multiLista"></div>
+            <div class="botoes"><button class="btn pri peq" id="bMultiRel">Relatório da série</button><button class="btn peq" id="bMultiEncerrar">Encerrar série</button></div>
+          </div>
+          <div id="multiMsg"></div>
+        </div>
         <div class="cartao">
           <h3>Amostra</h3>
           <div class="campo"><label>Faixa (cilindro)</label><select id="mFaixa"></select></div>
@@ -259,6 +289,7 @@ tr.suspeita td:first-child{box-shadow:inset 3px 0 0 var(--alerta)}
     <section class="vista v1" id="v-relatorio">
       <div class="col" style="align-items:center">
         <div class="cartao filtros" id="relBotoes" style="width:min(860px,100%)">
+          <input type="text" id="relTitulo" placeholder="Título do relatório combinado" style="flex:1;min-width:220px;display:none">
           <button class="btn pri" id="bRelPdf">Gerar PDF</button>
           <button class="btn" id="bRelImprimir">Imprimir</button>
           <button class="btn" id="bRelPasta">Abrir pasta do ensaio</button>
@@ -279,6 +310,7 @@ tr.suspeita td:first-child{box-shadow:inset 3px 0 0 var(--alerta)}
           <select id="hFaixa"><option value="">Todas as faixas</option><option value="1">Faixa 1</option><option value="2">Faixa 2</option><option value="3">Faixa 3</option></select>
           <select id="hEquip"></select>
           <select id="hMaterial"><option value="">Todos os materiais</option></select>
+          <select id="hSerie"><option value="">Todas as séries</option></select>
           <label class="nota" style="margin:0">de <input type="date" id="hDesde" style="width:auto"></label>
           <label class="nota" style="margin:0">até <input type="date" id="hAte" style="width:auto"></label>
           <label><input type="checkbox" id="hSusp"> só com aviso</label>
@@ -287,8 +319,11 @@ tr.suspeita td:first-child{box-shadow:inset 3px 0 0 var(--alerta)}
           <button class="btn" id="bExportar">Exportar CSV</button>
           <button class="btn" id="bHistPasta">Pasta dos ensaios</button>
         </div>
+        <div class="selbar" id="selBar"><b id="selTexto"></b>
+          <span class="nota" style="margin:0">Marque os testes que quer juntar. A ordem do relatório é a ordem em que foram marcados.</span>
+          <button class="btn pri peq" id="bSelRel" style="margin-left:auto">Relatório combinado</button><button class="btn peq" id="bSelLimpar">Limpar seleção</button></div>
         <div class="tabela-caixa" style="flex:1">
-          <table><thead id="hCab"><tr><th data-ordem="data">Data</th><th data-ordem="faixa">Faixa</th><th class="n" data-ordem="numero">Nº</th><th data-ordem="nome">Nome</th><th data-ordem="observacao">Observação</th><th data-ordem="tipo">Material</th><th class="n" data-ordem="densidade">ρ (g/cm³)</th><th class="n" data-ordem="massa_g">m (g)</th><th class="n" data-ordem="porosidade">e</th><th class="n" data-ordem="temperatura_c">T (°C)</th><th class="n">Tempo (s)</th><th class="n" data-ordem="blaine">Blaine</th><th></th></tr></thead>
+          <table><thead id="hCab"><tr><th class="sel"><input type="checkbox" id="hTodos" title="Marcar todos os visíveis"></th><th data-ordem="data">Data</th><th data-ordem="faixa">Faixa</th><th class="n" data-ordem="numero">Nº</th><th data-ordem="nome">Nome</th><th data-ordem="observacao">Observação</th><th data-ordem="tipo">Material</th><th class="n" data-ordem="densidade">ρ (g/cm³)</th><th class="n" data-ordem="massa_g">m (g)</th><th class="n" data-ordem="porosidade">e</th><th class="n" data-ordem="temperatura_c">T (°C)</th><th class="n">Tempo (s)</th><th class="n" data-ordem="blaine">Blaine</th><th></th></tr></thead>
           <tbody id="hLista"></tbody></table>
         </div>
       </div>
@@ -427,7 +462,7 @@ $("chipPorta").addEventListener("click", () => abrirVista("config"));
 function abrirVista(v) {
   document.querySelectorAll(".passo").forEach((p) => p.classList.toggle("ativo", p.dataset.vista === v));
   document.querySelectorAll(".vista").forEach((s) => s.classList.toggle("sel", s.id === "v-" + v));
-  if (v === "historico") carregarHistorico();
+  if (v === "historico") { carregarSeries(); carregarHistorico(); }
   if (v === "calibracao") carregarCalibracoes();
   if (v === "config") carregarPortas();
 }
@@ -449,6 +484,7 @@ async function carregarEstado() {
   if (!$("mOper").value) $("mOper").value = c.operador || "";
   $("cfgLogo").value = EST.logo || ""; $("cfgCab1").value = c.cabecalho_1 || "Diretoria de Pelotização - Gerência Enga. Processo e Sustentabilidade - Planta Piloto da Pelotização";
   $("cfgEnsaios").value = EST.pasta_ensaios || "";
+  desenharMulti(EST.serie_ativa);
   $("cfgCab2").value = c.cabecalho_2 || "Laboratório de Ensaios Físicos - Superfície Específica Blaine";
   const eq = EST.equipamento;
   $("eqAtivo").innerHTML = EST.equipamentos.map((e) => `<option value="${e.id}">${esc(e.nome)}</option>`).join("");
@@ -570,6 +606,7 @@ $("bMedir").addEventListener("click", async () => {
   mostrarResultado(fim.resultado);
   mostrarEnsaio(fim.resultado);
   carregarUltimas();
+  if (fim.resultado.serie_id) { atualizarMulti(); $("mNome").value = ""; $("mObs").value = ""; $("mNome").focus(); }
   api("GET", "/api/analise?id=" + fim.resultado.id).then(mostrarRelatorio).catch(() => {});
 });
 $("bCancelarMed").addEventListener("click", cancelar);
@@ -594,7 +631,10 @@ async function abrirPastaEnsaio(id, onde) {
   catch (e) { msg(onde || "mMsg", "erro-msg", e.message); }
 }
 $("bMedPasta").addEventListener("click", () => abrirPastaEnsaio(ensaioId, "mMsg"));
-$("bRelPasta").addEventListener("click", () => relatorioAtual && abrirPastaEnsaio(relatorioAtual.id, "relMsg"));
+$("bRelPasta").addEventListener("click", () => {
+  if (relModo === "multi") return multiPasta ? api("POST", "/api/abrir-pasta", {pasta: multiPasta}) : abrirPastaEnsaio(null, "relMsg");
+  if (relatorioAtual) abrirPastaEnsaio(relatorioAtual.id, "relMsg");
+});
 $("bHistPasta").addEventListener("click", () => abrirPastaEnsaio(null));
 $("bEnsAbrir").addEventListener("click", () => abrirPastaEnsaio(null, "ensMsg"));
 $("bEnsSalvar").addEventListener("click", async () => {
@@ -638,6 +678,7 @@ let relatorioAtual = null;
 async function detalhar(id) { mostrarRelatorio(await api("GET", "/api/analise?id=" + id)); abrirVista("relatorio"); }
 function mostrarRelatorio(r) {
   relatorioAtual = r;
+  modoRelatorio("unico");
   $("abaRelatorio").style.display = "";
   const legado = r.origem === "legado";
   const tempos = legado && r.tempos.length > 1 ? [null].concat(r.tempos) : r.tempos;  // app antigo não guardava o Time 0
@@ -693,6 +734,7 @@ function mostrarRelatorio(r) {
   msg("relMsg", "", "");
 }
 $("bRelPdf").addEventListener("click", async () => {
+  if (relModo === "multi") return gerarPdfMulti();
   if (!relatorioAtual) return;
   msg("relMsg", "nota", "Gerando PDF...");
   try { const r = await api("POST", "/api/relatorio/pdf", {id: relatorioAtual.id, abrir: true}); msg("relMsg", "ok-msg", "PDF salvo em " + r.arquivo); }
@@ -787,10 +829,10 @@ $("hCab").addEventListener("click", (ev) => {
   carregarHistorico();
 });
 function filtrosHistorico() {
-  return {texto: $("hTexto").value, faixa: $("hFaixa").value, suspeitas: $("hSusp").checked ? "1" : "",
+  return {serie: $("hSerie").value, texto: $("hTexto").value, faixa: $("hFaixa").value, suspeitas: $("hSusp").checked ? "1" : "",
           material: $("hMaterial").value, equipamento: $("hEquip").value, desde: $("hDesde").value, ate: $("hAte").value, ordem: ORDEM.campo, dec: ORDEM.dec ? "1" : "0"};
 }
-for (const id of ["hEquip", "hMaterial", "hDesde", "hAte"]) $(id).addEventListener("change", () => carregarHistorico());
+for (const id of ["hEquip", "hMaterial", "hDesde", "hAte", "hSerie"]) $(id).addEventListener("change", () => carregarHistorico());
 for (const id of ["hTexto", "hFaixa", "hSusp"]) $(id).addEventListener(id === "hTexto" ? "input" : "change", () => {
   clearTimeout(filtroTimer); filtroTimer = setTimeout(carregarHistorico, 250);
 });
@@ -802,14 +844,23 @@ async function carregarHistorico() {
   $("hLista").innerHTML = d.analises.map((a) => {
     const validos = a.origem === "legado" || a.tempos.length < 2 ? a.tempos : a.tempos.slice(1);
     const media = validos.length ? validos.reduce((x, y) => x + y, 0) / validos.length : null;
-    return `<tr data-id="${a.id}" class="${a.avisos ? "suspeita" : ""}"><td>${dataBR(a.data)}</td><td>${a.faixa}</td><td class="n">${a.numero}</td>
+    return `<tr data-id="${a.id}" class="${a.avisos ? "suspeita" : ""}${SELECAO.includes(a.id) ? " marcada" : ""}"><td class="sel"><input type="checkbox" data-sel="${a.id}"${SELECAO.includes(a.id) ? " checked" : ""}></td><td>${dataBR(a.data)}</td><td>${a.faixa}</td><td class="n">${a.numero}</td>
       <td>${esc(a.nome)}</td><td>${esc(a.observacao)}</td><td>${esc(a.tipo)}</td><td class="n">${num(a.densidade, 2)}</td>
       <td class="n">${num(a.massa_g, 2)}</td><td class="n">${num(a.porosidade, 3)}</td><td class="n">${num(a.temperatura_c, 1)}</td>
       <td class="n">${num(media, 2)}</td><td class="n"><b>${a.blaine ?? "—"}</b></td>
-      <td>${a.origem === "legado" ? '<span class="marca-leg">app antigo</span> ' : ""}${a.avisos ? `<span class="marca-av" title="${esc(a.avisos)}">aviso</span>` : ""}</td></tr>`;
-  }).join("") || `<tr><td colspan="13" class="vazio">Nenhuma análise encontrada.</td></tr>`;
+      <td>${a.serie_id ? `<span class="marca-serie" title="Série nº ${a.serie_id}">série</span> ` : ""}${a.origem === "legado" ? '<span class="marca-leg">app antigo</span> ' : ""}${a.avisos ? `<span class="marca-av" title="${esc(a.avisos)}">aviso</span>` : ""}</td></tr>`;
+  }).join("") || `<tr><td colspan="14" class="vazio">Nenhuma análise encontrada.</td></tr>`;
+  ULTIMA_LISTA = d.analises.map((a) => a.id);
+  $("hTodos").checked = ULTIMA_LISTA.length > 0 && ULTIMA_LISTA.every((id) => SELECAO.includes(id));
 }
-$("hLista").addEventListener("click", (ev) => { const tr = ev.target.closest("tr[data-id]"); if (tr) detalhar(tr.dataset.id); });
+$("hLista").addEventListener("click", (ev) => {
+  if (ev.target.closest("td.sel")) {
+    const cx = ev.target.closest("td.sel").querySelector("input");
+    if (ev.target !== cx) cx.checked = !cx.checked;
+    marcar(+cx.dataset.sel, cx.checked); return;
+  }
+  const tr = ev.target.closest("tr[data-id]"); if (tr) detalhar(tr.dataset.id);
+});
 $("bExportar").addEventListener("click", () => exportarHistorico("csv"));
 $("bExportarXlsx").addEventListener("click", () => exportarHistorico("xlsx"));
 async function exportarHistorico(formato) {
@@ -947,6 +998,207 @@ $("bRestaurar").addEventListener("click", async () => {
   catch (e) { msg("copiaMsg", "erro-msg", e.message); }
 });
 $("bAbrirPasta").addEventListener("click", () => api("POST", "/api/abrir-pasta", {}));
+
+// ---------- multi teste (série de amostras)
+let SERIE = null;
+function desenharMulti(serie) {
+  SERIE = serie || null;
+  const ativo = !!SERIE;
+  $("multiCartao").classList.toggle("ativo", ativo);
+  $("multiInativo").style.display = ativo ? "none" : "";
+  $("multiAtivo").style.display = ativo ? "" : "none";
+  $("multiChip").style.display = ativo ? "" : "none";
+  if (!ativo) { $("bMedir").textContent = "Iniciar medição"; return; }
+  const lista = SERIE.analises || [];
+  $("multiChip").textContent = `${lista.length} amostra(s)`;
+  $("multiTitulo").textContent = SERIE.nome;
+  $("bMedir").textContent = `Medir amostra ${lista.length + 1} da série`;
+  $("multiLista").innerHTML = lista.length ? `<table><tbody>${lista.map((a, i) => `<tr data-id="${a.id}"><td>${i + 1}</td><td>${esc(a.nome || "—")}</td>
+      <td>${esc(a.tipo || "")}</td><td class="n"><b>${a.blaine ?? "recusada"}</b></td></tr>`).join("")}</tbody></table>`
+    : `<div class="vazio" style="padding:10px">Nenhuma amostra medida ainda.</div>`;
+  $("bMultiRel").disabled = !lista.length;
+}
+async function atualizarMulti() {
+  if (!SERIE) return;
+  desenharMulti(await api("GET", "/api/serie?id=" + SERIE.id).then((s) => (s.ativa ? s : null)).catch(() => SERIE));
+}
+$("multiLista").addEventListener("click", (ev) => { const tr = ev.target.closest("tr[data-id]"); if (tr) detalhar(tr.dataset.id); });
+$("bMultiIniciar").addEventListener("click", async () => {
+  try { desenharMulti(await api("POST", "/api/serie/iniciar", {nome: $("multiNome").value})); $("multiNome").value = ""; msg("multiMsg", "", ""); $("mNome").focus(); }
+  catch (e) { msg("multiMsg", "erro-msg", e.message); }
+});
+$("multiNome").addEventListener("keydown", (e) => { if (e.key === "Enter") $("bMultiIniciar").click(); });
+$("bMultiRel").addEventListener("click", () => SERIE && abrirRelatorioMulti({serie_id: SERIE.id}));
+$("bMultiEncerrar").addEventListener("click", async () => {
+  const b = $("bMultiEncerrar");
+  if (b.dataset.confirmar !== "1") { b.dataset.confirmar = "1"; b.textContent = "Confirmar encerramento"; setTimeout(() => { b.dataset.confirmar = ""; b.textContent = "Encerrar série"; }, 4000); return; }
+  b.dataset.confirmar = ""; b.textContent = "Encerrar série";
+  const s = await api("POST", "/api/serie/encerrar", {id: SERIE.id});
+  desenharMulti(null);
+  msg("multiMsg", "ok-msg", `Série "${s.nome}" encerrada com ${s.analises.length} amostra(s). O relatório continua disponível no Histórico (filtro de série).`);
+});
+
+// ---------- seleção no histórico para relatório combinado
+let SELECAO = [], ULTIMA_LISTA = [];
+function marcar(id, sim) {
+  SELECAO = SELECAO.filter((x) => x !== id);
+  if (sim) SELECAO.push(id);
+  const tr = document.querySelector(`#hLista tr[data-id="${id}"]`); if (tr) tr.classList.toggle("marcada", sim);
+  desenharSelecao();
+}
+function desenharSelecao() {
+  $("selBar").classList.toggle("ativo", SELECAO.length > 0);
+  $("selTexto").textContent = `${SELECAO.length} teste(s) selecionado(s)`;
+  $("bSelRel").disabled = SELECAO.length < 1;
+  $("hTodos").checked = ULTIMA_LISTA.length > 0 && ULTIMA_LISTA.every((id) => SELECAO.includes(id));
+}
+$("hTodos").addEventListener("click", (ev) => {
+  ev.stopPropagation();
+  const sim = $("hTodos").checked;
+  for (const id of ULTIMA_LISTA) { SELECAO = SELECAO.filter((x) => x !== id); if (sim) SELECAO.push(id); }
+  document.querySelectorAll("#hLista input[data-sel]").forEach((c) => { c.checked = sim; c.closest("tr").classList.toggle("marcada", sim); });
+  desenharSelecao();
+});
+$("bSelLimpar").addEventListener("click", () => {
+  SELECAO = []; document.querySelectorAll("#hLista input[data-sel]").forEach((c) => { c.checked = false; c.closest("tr").classList.remove("marcada"); });
+  desenharSelecao();
+});
+$("bSelRel").addEventListener("click", () => abrirRelatorioMulti({ids: SELECAO.slice()}));
+async function carregarSeries() {
+  const d = await api("GET", "/api/series").catch(() => ({series: []}));
+  const atual = $("hSerie").value;
+  $("hSerie").innerHTML = `<option value="">Todas as séries</option>` + d.series.map((s) => `<option value="${s.id}">${esc(s.nome)} (${s.n})${s.encerrada_em ? "" : " · aberta"}</option>`).join("");
+  $("hSerie").value = atual; $("hSerie").style.display = d.series.length ? "" : "none";
+}
+
+// ---------- relatório combinado
+let relModo = "unico", multiPedido = null, multiDados = null, multiPasta = null;
+function modoRelatorio(m) {
+  relModo = m;
+  const multi = m === "multi";
+  $("relTitulo").style.display = multi ? "" : "none";
+  $("bReusar").style.display = multi ? "none" : "";
+  $("bExcluirAnalise").style.display = multi ? "none" : "";
+  $("bRelPdf").textContent = multi ? "Gerar PDF e CSV" : "Gerar PDF";
+  $("bRelPasta").textContent = multi ? "Abrir pasta do relatório" : "Abrir pasta do ensaio";
+}
+async function abrirRelatorioMulti(pedido) {
+  try {
+    multiPedido = pedido; multiPasta = null;
+    multiDados = await api("POST", "/api/relatorio/multi", pedido);
+    $("relTitulo").value = multiDados.titulo;
+    modoRelatorio("multi"); desenharMultiFolha(); msg("relMsg", "", "");
+    $("abaRelatorio").style.display = ""; abrirVista("relatorio");
+  } catch (e) { status(e.message); msg(relModo === "multi" ? "relMsg" : "multiMsg", "erro-msg", e.message); }
+}
+$("relTitulo").addEventListener("input", () => { if (multiDados) { multiDados.titulo = $("relTitulo").value; desenharMultiFolha(); } });
+async function gerarPdfMulti() {
+  msg("relMsg", "nota", "Gerando PDF e CSV...");
+  try {
+    const r = await api("POST", "/api/relatorio/multi/pdf", Object.assign({}, multiPedido, {titulo: $("relTitulo").value, abrir: true}));
+    multiPasta = r.pasta; msg("relMsg", "ok-msg", "Relatório salvo em " + r.pasta);
+  } catch (e) { msg("relMsg", "erro-msg", e.message); }
+}
+function passoBonito(intervalo, div = 5) {
+  if (!(intervalo > 0)) return 1;
+  const bruto = intervalo / div, base = Math.pow(10, Math.floor(Math.log10(bruto)));
+  for (const f of [1, 2, 2.5, 5, 10]) if (bruto <= f * base) return f * base;
+  return 10 * base;
+}
+function graficoBarras(lista, media) {
+  const linha = 26, rot = 200, larg = 760, w = larg - rot - 60, alt = lista.length * linha;
+  const vals = lista.filter((a) => a.blaine !== null && a.blaine !== undefined).map((a) => a.blaine);
+  const topo = vals.length ? Math.max(...vals) : 1, passo = passoBonito(topo * 1.08), max = passo * Math.ceil(topo * 1.08 / passo);
+  let g = "";
+  for (let v = 0; v <= max + 1e-9; v += passo) {
+    const x = rot + w * v / max;
+    g += `<line x1="${x}" y1="0" x2="${x}" y2="${alt}" stroke="#d7d7d7"/><text x="${x}" y="${alt + 14}" font-size="11" fill="#5a5a5a" text-anchor="middle">${num(v, 0)}</text>`;
+  }
+  lista.forEach((a, i) => {
+    const y = i * linha;
+    g += `<text x="${rot - 8}" y="${y + linha / 2 + 4}" font-size="12" text-anchor="end" fill="#111">${esc(rotulo(a, i))}</text>`;
+    if (a.blaine === null || a.blaine === undefined) { g += `<text x="${rot + 6}" y="${y + linha / 2 + 4}" font-size="11" fill="#c83c3c">medição recusada</text>`; return; }
+    const bw = w * a.blaine / max;
+    g += `<rect x="${rot}" y="${y + linha * 0.18}" width="${bw}" height="${linha * 0.64}" rx="2" fill="#1f6fe8"><title>${esc(rotulo(a, i))}: ${a.blaine} cm²/g</title></rect>
+      <text x="${rot + bw + 6}" y="${y + linha / 2 + 4}" font-size="11.5" font-weight="700" fill="#111">${num(a.blaine, 0)}</text>`;
+  });
+  g += `<line x1="${rot}" y1="0" x2="${rot}" y2="${alt}" stroke="#777"/>`;
+  if (media !== null && media !== undefined) {
+    const xm = rot + w * media / max;
+    g += `<line x1="${xm}" y1="-4" x2="${xm}" y2="${alt}" stroke="#c83c3c" stroke-width="1.6" stroke-dasharray="5 4"/>
+      <text x="${xm}" y="${alt + 30}" font-size="11" font-weight="700" fill="#c83c3c" text-anchor="middle">média ${num(media, 0)}</text>`;
+  }
+  return `<svg viewBox="0 -8 ${larg} ${alt + 42}" xmlns="http://www.w3.org/2000/svg" font-family="Arial, sans-serif">${g}</svg>`;
+}
+function graficoTempos(lista) {
+  const todos = lista.flatMap((a) => (a.tempos || []).filter((t) => t !== null));
+  if (!todos.length) return "";
+  const linha = 26, rot = 200, larg = 760, w = larg - rot - 80, alt = lista.length * linha;
+  const tmin = Math.min(...todos), tmax = Math.max(...todos), folga = Math.max(0.5, (tmax - tmin) * 0.08);
+  const passo = passoBonito(tmax - tmin + 2 * folga), ini = Math.max(0, passo * Math.floor((tmin - folga) / passo)), fim = passo * Math.ceil((tmax + folga) / passo);
+  const X = (t) => rot + w * (t - ini) / (fim - ini);
+  let g = "";
+  for (let v = ini; v <= fim + 1e-9; v += passo)
+    g += `<line x1="${X(v)}" y1="0" x2="${X(v)}" y2="${alt}" stroke="#d7d7d7"/><text x="${X(v)}" y="${alt + 14}" font-size="11" fill="#5a5a5a" text-anchor="middle">${num(v, passo < 1 ? 1 : 0)} s</text>`;
+  lista.forEach((a, i) => {
+    const y = i * linha + linha / 2, tempos = (a.tempos || []).filter((t) => t !== null), descarta = a.origem !== "legado" && tempos.length > 1;
+    g += `<text x="${rot - 8}" y="${y + 4}" font-size="12" text-anchor="end" fill="#111">${esc(rotulo(a, i))}</text><line x1="${rot}" y1="${y}" x2="${rot + w}" y2="${y}" stroke="#ececec"/>`;
+    tempos.forEach((t, j) => {
+      g += descarta && j === 0 ? `<circle cx="${X(t)}" cy="${y}" r="4" fill="#fff" stroke="#999" stroke-width="1.3"><title>Time 0 (descartado): ${num(t, 2)} s</title></circle>`
+        : `<circle cx="${X(t)}" cy="${y}" r="4" fill="#1f6fe8" fill-opacity=".85"><title>Time ${j}: ${num(t, 2)} s</title></circle>`;
+    });
+    if (a.tempo_medio_s) g += `<line x1="${X(a.tempo_medio_s)}" y1="${y - 8}" x2="${X(a.tempo_medio_s)}" y2="${y + 8}" stroke="#c83c3c" stroke-width="2"/>`;
+    if (a.tempo_cv_pct !== null && a.tempo_cv_pct !== undefined) g += `<text x="${rot + w + 8}" y="${y + 4}" font-size="10.5" fill="#555">CV ${num(a.tempo_cv_pct, 2)}%</text>`;
+  });
+  g += `<line x1="${rot}" y1="0" x2="${rot}" y2="${alt}" stroke="#777"/>`;
+  return `<svg viewBox="0 -6 ${larg} ${alt + 26}" xmlns="http://www.w3.org/2000/svg" font-family="Arial, sans-serif">${g}</svg>`;
+}
+function rotulo(a, i) { const t = `${i + 1}. ${a.nome || "registro " + a.id}`; return t.length > 30 ? t.slice(0, 29) + "…" : t; }
+function desenharMultiFolha() {
+  const d = multiDados, e = d.estatisticas, lista = d.analises;
+  const kv = (pares) => {
+    const p = pares.filter(([, v]) => v !== "" && v !== null && v !== undefined), metade = Math.ceil(p.length / 2);
+    let h = "";
+    for (let i = 0; i < metade; i++) { const a = p[i], b = p[i + metade];
+      h += `<tr><td>${esc(a[0])}</td><td class="v">${a[1]}</td>${b ? `<td>${esc(b[0])}</td><td class="v">${b[1]}</td>` : "<td></td><td></td>"}</tr>`; }
+    return `<table class="kvt">${h}</table>`;
+  };
+  const cab1 = EST.config.cabecalho_1 || "Diretoria de Pelotização - Gerência Enga. Processo e Sustentabilidade - Planta Piloto da Pelotização";
+  const cab2 = EST.config.cabecalho_2 || "Laboratório de Ensaios Físicos - Superfície Específica Blaine";
+  let periodo = dataBR(e.data_inicio); if (e.data_fim && e.data_fim !== e.data_inicio) periodo += " a " + dataBR(e.data_fim);
+  const avisos = lista.flatMap((a, i) => (a.avisos ? String(a.avisos).split(" | ") : []).filter(Boolean).map((x) => `${rotulo(a, i)}: ${x}`));
+  $("folha").innerHTML = `
+    <div class="f-cab">${EST.logo ? `<img src="/logo.png?v=${encodeURIComponent(EST.logo)}" alt="">` : `<span class="f-semlogo">logo</span>`}
+      <div><div>${esc(cab1)}</div><div>${esc(cab2)}</div></div></div>
+    <div class="f-faixa">RELATÓRIO COMBINADO DE SUPERFÍCIE ESPECÍFICA - MÉTODO BLAINE (${lista.length} AMOSTRAS)</div>
+    ${kv([["Série / título", esc(d.titulo)], ["Observação", esc(d.observacao || "")], ["Origem", d.serie ? `modo multi teste (série nº ${d.serie.id})` : "seleção no histórico"],
+          ["Período das análises", periodo], ["Equipamento", esc(e.equipamentos.join(", "))], ["Operador(es)", esc(e.operadores.join(", "))],
+          ["Faixa(s)", e.faixas.join(", ")]])}
+    <div class="f-faixa">RESUMO ESTATÍSTICO (BLAINE, cm²/g)</div>
+    ${kv([["Amostras", `${e.amostras} (${e.validas} válidas${e.recusadas ? `, ${e.recusadas} recusadas` : ""})`], ["Média", num(e.media, 0) + " cm²/g"],
+          ["Desvio padrão", num(e.dp, 0) + " cm²/g"], ["Coeficiente de variação", num(e.cv_pct, 2) + " %"],
+          ["Mínimo", e.minimo === null ? "—" : `${num(e.minimo, 0)} (${esc(e.amostra_min)})`], ["Máximo", e.maximo === null ? "—" : `${num(e.maximo, 0)} (${esc(e.amostra_max)})`],
+          ["Amplitude", num(e.amplitude, 0) + " cm²/g"]])}
+    <div class="f-faixa">GRÁFICO 1 - SUPERFÍCIE ESPECÍFICA BLAINE POR AMOSTRA</div>
+    <div class="f-graf">${graficoBarras(lista, e.media)}</div>
+    <div class="f-faixa">GRÁFICO 2 - TEMPOS DE PASSAGEM POR AMOSTRA (REPETIÇÕES)</div>
+    <div class="f-graf">${graficoTempos(lista)}</div>
+    <div class="f-legenda">● tempo usado na média &nbsp; ○ Time 0 descartado &nbsp; <span style="color:#c83c3c">|</span> média da amostra &nbsp; CV = coeficiente de variação dos tempos usados</div>
+    <div class="f-faixa">RESULTADOS POR AMOSTRA</div>
+    <table class="tt"><tr><th>#</th><th>Amostra</th><th>Material</th><th>Data</th><th>Faixa/Nº</th><th>ρ (g/cm³)</th><th>m (g)</th><th>e</th><th>T (°C)</th><th>t médio (s)</th><th>CV t (%)</th><th>Blaine (cm²/g)</th></tr>
+      ${lista.map((a, i) => `<tr><td>${i + 1}</td><td class="l">${esc(a.nome || "—")}</td><td class="l">${esc(a.tipo || "")}</td><td>${dataBR(a.data)}</td><td>${a.faixa}/${a.numero}</td>
+        <td class="r">${num(a.densidade, 3)}</td><td class="r">${num(a.massa_g, 3)}</td><td class="r">${num(a.porosidade, 4)}</td><td class="r">${num(a.temperatura_c, 1)}</td>
+        <td class="r">${num(a.tempo_medio_s, 2)}</td><td class="r">${a.tempo_cv_pct === null || a.tempo_cv_pct === undefined ? "—" : num(a.tempo_cv_pct, 2)}</td>
+        <td class="r b">${a.blaine === null || a.blaine === undefined ? "recusada" : num(a.blaine, 0)}</td></tr>`).join("")}</table>
+    ${d.por_material.length > 1 ? `<div class="f-faixa">POR MATERIAL</div><table class="tt"><tr><th>Material</th><th>Amostras</th><th>Média</th><th>Desvio padrão</th><th>CV (%)</th><th>Mínimo</th><th>Máximo</th></tr>
+      ${d.por_material.map((g) => `<tr><td class="l">${esc(g.material)}</td><td>${g.n}</td><td class="r">${num(g.media, 0)}</td><td class="r">${g.dp === null ? "—" : num(g.dp, 0)}</td>
+        <td class="r">${g.cv_pct === null ? "—" : num(g.cv_pct, 2)}</td><td class="r">${num(g.minimo, 0)}</td><td class="r">${num(g.maximo, 0)}</td></tr>`).join("")}</table>` : ""}
+    ${avisos.length ? `<div class="f-faixa">AVISOS</div>${avisos.map((a) => `<p class="f-aviso">• ${esc(a)}</p>`).join("")}` : ""}
+    <p class="f-metodo">Método: cálculo idêntico ao PC-Blaine Star (ZEB), viscosidade do ar pela tabela ASTM C204, Time 0 descartado com 2 ou mais medições e resultado
+      arredondado para a dezena de cm²/g. Estatística sobre as medições válidas (desvio padrão amostral, n−1). Cada amostra mantém o próprio relatório individual.</p>
+    <div class="f-assin"><div>Operador: ${esc(e.operadores.join(", "))}</div><div>Revisão / aprovação</div></div>
+    <div class="f-rodape">PelletLab Blaine ${esc(EST.versao)} · ${d.serie ? "série nº " + d.serie.id : "seleção do histórico"} · ${lista.length} amostras</div>`;
+}
 
 carregarEstado().catch((e) => { status(e.message); msg("mMsg", "erro-msg", e.message); });
 </script>

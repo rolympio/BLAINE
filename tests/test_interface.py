@@ -87,7 +87,7 @@ def test_medicao_sem_calibracao_e_recusada(app):
 
 def test_tempos_curtos_nao_publicam_resultado(banco):
     banco.salvar_calibracao(CAL)
-    p = sv.preparar_analise(banco, {"faixa": 1, "densidade": 3.15, "massa_g": 12.52, "temperatura_c": 22})
+    p = sv.preparar_analise(banco, {"faixa": 1, "nome": "curto", "densidade": 3.15, "massa_g": 12.52, "temperatura_c": 22})
     r = sv.calcular_analise(p, [74.93, 0.15])
     assert r["blaine"] is None and r["avisos"]
 

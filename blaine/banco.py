@@ -42,6 +42,9 @@ CREATE TABLE IF NOT EXISTS analises (
   operador TEXT NOT NULL DEFAULT '', porta TEXT NOT NULL DEFAULT '', versao_app TEXT NOT NULL DEFAULT '',
   tempos_ms TEXT NOT NULL DEFAULT '[]', fonte_temperatura TEXT NOT NULL DEFAULT 'digitada',
   serie_torre TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS series (
+  id INTEGER PRIMARY KEY, nome TEXT NOT NULL, observacao TEXT NOT NULL DEFAULT '', equipamento_id INTEGER NOT NULL DEFAULT 1,
+  operador TEXT NOT NULL DEFAULT '', criado_em TEXT NOT NULL, encerrada_em TEXT NOT NULL DEFAULT '');
 CREATE UNIQUE INDEX IF NOT EXISTS ix_legado ON analises(equipamento_id, arquivo_origem, faixa, numero, data, nome)
   WHERE origem = 'legado';
 """
@@ -61,6 +64,7 @@ CONFIG_PADRAO = {
     "logo": "",
     "usar_logo": "1",
     "pasta_ensaios": "",
+    "serie_ativa": "",
 }
 
 
@@ -69,6 +73,7 @@ ORDENS = {
     "data": "data", "nome": "nome COLLATE NOCASE", "densidade": "densidade", "blaine": "blaine",
     "tipo": "tipo COLLATE NOCASE", "faixa": "faixa", "numero": "numero", "massa_g": "massa_g",
     "porosidade": "porosidade", "temperatura_c": "temperatura_c", "observacao": "observacao COLLATE NOCASE",
+    "id": "id",
 }
 
 
@@ -114,6 +119,10 @@ class Banco:
         self._con.row_factory = sqlite3.Row
         with self._trava, self._con:
             self._con.executescript(ESQUEMA)
+            colunas = {r[1] for r in self._con.execute("PRAGMA table_info(analises)")}
+            if "serie_id" not in colunas:  # bancos da 0.4.0: análises passam a poder pertencer a uma série (multi teste)
+                self._con.execute("ALTER TABLE analises ADD COLUMN serie_id INTEGER")
+            self._con.execute("CREATE INDEX IF NOT EXISTS ix_analises_serie ON analises(serie_id)")
             for k, v in CONFIG_PADRAO.items():
                 self._con.execute("INSERT OR IGNORE INTO config VALUES (?, ?)", (k, v))
             if not self._con.execute("SELECT 1 FROM equipamentos").fetchone():
@@ -268,7 +277,8 @@ class Banco:
 
     # --- análises -----------------------------------------------------------
     def proximo_numero(self, faixa: int, equipamento_id: int) -> int:
-        r = self._uma("SELECT MAX(numero) AS n FROM analises WHERE equipamento_id = ? AND faixa = ? AND origem = 'medida'",
+        # continua a numeração do WinBlaine (análises importadas) para o Nº não recomeçar em 1
+        r = self._uma("SELECT MAX(numero) AS n FROM analises WHERE equipamento_id = ? AND faixa = ?",
                       (equipamento_id, faixa))
         return (r["n"] or 0) + 1
 
@@ -276,8 +286,9 @@ class Banco:
         campos = ["equipamento_id", "equipamento", "faixa", "numero", "data", "nome", "observacao", "tipo", "densidade", "massa_g",
                   "distancia_residual_mm", "porosidade", "temperatura_c", "tempos", "blaine", "blaine_bruto",
                   "constante", "calibracao_id", "avisos", "origem", "arquivo_origem",
-                  "operador", "porta", "versao_app", "tempos_ms", "fonte_temperatura", "serie_torre"]
+                  "operador", "porta", "versao_app", "tempos_ms", "fonte_temperatura", "serie_torre", "serie_id"]
         v = dict(a)
+        v.setdefault("serie_id", None)
         eq = self.equipamento(v.get("equipamento_id"))
         v.setdefault("equipamento_id", eq["id"])
         v.setdefault("equipamento", eq["nome"])
@@ -313,8 +324,11 @@ class Banco:
     def analises(self, texto: str = "", faixa: Optional[int] = None, so_suspeitas: bool = False,
                  limite: int = 500, deslocamento: int = 0, ordem: str = "data", decrescente: bool = True,
                  desde: str = "", ate: str = "", material: str = "",
-                 equipamento_id: Optional[int] = None) -> Dict[str, Any]:
+                 equipamento_id: Optional[int] = None, serie_id: Optional[int] = None) -> Dict[str, Any]:
         onde, args = ["excluida = 0"], []
+        if serie_id:
+            onde.append("serie_id = ?")
+            args.append(serie_id)
         if equipamento_id:
             onde.append("equipamento_id = ?")
             args.append(equipamento_id)
@@ -344,6 +358,55 @@ class Banco:
         for a in linhas:
             _decodificar(a)
         return {"total": total, "analises": linhas}
+
+    def analises_por_ids(self, ids: List[int]) -> List[Dict[str, Any]]:
+        """Análises na ordem pedida (relatório combinado), cada uma com a calibração usada."""
+        vistos, lista = set(), []
+        for i in ids:
+            i = int(i)
+            if i in vistos:
+                continue
+            vistos.add(i)
+            a = self.analise(i)
+            if a and not a.get("excluida"):
+                lista.append(a)
+        return lista
+
+    # --- séries (multi teste) --------------------------------------------------
+    def iniciar_serie(self, nome: str, observacao: str = "", operador: str = "") -> Dict[str, Any]:
+        nome = (nome or "").strip()
+        if not nome:
+            raise ValueError("Dê um nome à série (ex.: lote, campanha ou data).")
+        ativa = self.serie_ativa()
+        if ativa:
+            self.encerrar_serie(ativa["id"])
+        id_ = self._gravar("INSERT INTO series(nome, observacao, equipamento_id, operador, criado_em) VALUES (?, ?, ?, ?, ?)",
+                           (nome[:80], (observacao or "").strip()[:120], self.equipamento()["id"], operador or "", agora()))
+        self.salvar_config({"serie_ativa": id_})
+        return self.serie(id_)
+
+    def serie(self, id_: int) -> Optional[Dict[str, Any]]:
+        s = self._uma("SELECT * FROM series WHERE id = ?", (int(id_),))
+        if s:
+            s["analises"] = self.analises(serie_id=s["id"], ordem="id", decrescente=False, limite=10 ** 6)["analises"]
+            s["ativa"] = str(s["id"]) == self.config().get("serie_ativa")
+        return s
+
+    def serie_ativa(self) -> Optional[Dict[str, Any]]:
+        id_ = self.config().get("serie_ativa")
+        s = self._uma("SELECT * FROM series WHERE id = ?", (int(id_),)) if id_ and id_.isdigit() else None
+        return self.serie(s["id"]) if s and not s["encerrada_em"] else None
+
+    def encerrar_serie(self, id_: int) -> Optional[Dict[str, Any]]:
+        self._gravar("UPDATE series SET encerrada_em = ? WHERE id = ? AND encerrada_em = ''", (agora(), int(id_)))
+        if self.config().get("serie_ativa") == str(id_):
+            self.salvar_config({"serie_ativa": ""})
+        return self.serie(id_)
+
+    def series(self, limite: int = 200) -> List[Dict[str, Any]]:
+        return self._todas(
+            "SELECT s.*, (SELECT COUNT(*) FROM analises a WHERE a.serie_id = s.id AND a.excluida = 0) AS n "
+            "FROM series s ORDER BY s.id DESC LIMIT ?", (limite,))
 
     def excluir_analise(self, id_: int) -> None:
         """Exclusão lógica: a análise some da lista, mas continua no banco."""

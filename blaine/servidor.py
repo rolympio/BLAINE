@@ -43,6 +43,7 @@ def filtros_historico(q: Dict[str, Any]) -> Dict[str, Any]:
         "decrescente": q.get("dec", "1") in ("1", 1, True), "desde": q.get("desde", ""), "ate": q.get("ate", ""),
         "material": q.get("material", ""),
         "equipamento_id": int(q["equipamento"]) if q.get("equipamento") else None,
+        "serie_id": int(q["serie"]) if q.get("serie") else None,
     }
 
 
@@ -55,7 +56,7 @@ def rotear(est: Estado, metodo: str, rota: str, consulta: Dict[str, str], corpo:
                     "calibracoes": faixas, "pasta_dados": pasta_dados(), "equipamento": b.equipamento(),
                     "equipamentos": b.equipamentos(), "modelos": listar_modelos(),
                     "padrao_fabrica": PADRAO_FABRICA, "logo": _logo(b),
-                    "pasta_ensaios": pasta_ensaios(b.config())}
+                    "pasta_ensaios": pasta_ensaios(b.config()), "serie_ativa": b.serie_ativa()}
         if rota == "/api/portas":
             return {"portas": listar_portas(), "simulador": SIMULADOR}
         if rota == "/api/trabalho":
@@ -71,6 +72,13 @@ def rotear(est: Estado, metodo: str, rota: str, consulta: Dict[str, str], corpo:
             if not a:
                 raise KeyError("análise")
             return a
+        if rota == "/api/series":
+            return {"series": b.series()}
+        if rota == "/api/serie":
+            s_ = b.serie(int(consulta.get("id", 0)))
+            if not s_:
+                raise KeyError("série")
+            return s_
         if rota == "/api/calibracoes":
             return {"calibracoes": b.calibracoes()}
     if metodo == "POST":
@@ -148,6 +156,23 @@ def rotear(est: Estado, metodo: str, rota: str, consulta: Dict[str, str], corpo:
         if rota == "/api/exportar":
             formato = "csv" if corpo.get("formato") == "csv" else "xlsx"
             return {"arquivo": exportar(b, formato, filtros_historico(corpo.get("filtros") or {}))}
+        if rota == "/api/serie/iniciar":
+            return b.iniciar_serie(str(corpo.get("nome") or ""), str(corpo.get("observacao") or ""),
+                                   b.config().get("operador", ""))
+        if rota == "/api/serie/encerrar":
+            return b.encerrar_serie(int(corpo.get("id")))
+        if rota == "/api/relatorio/multi":
+            from . import relatorio_multi
+            return relatorio_multi.montar(b, corpo.get("ids"), corpo.get("serie_id"), str(corpo.get("titulo") or ""),
+                                          str(corpo.get("observacao") or ""))
+        if rota == "/api/relatorio/multi/pdf":
+            from . import relatorio_multi
+            dados = relatorio_multi.montar(b, corpo.get("ids"), corpo.get("serie_id"), str(corpo.get("titulo") or ""),
+                                           str(corpo.get("observacao") or ""))
+            r = relatorio_multi.salvar(b, dados)
+            if corpo.get("abrir") and hasattr(os, "startfile"):
+                os.startfile(r["pdf"])  # noqa: S606 - abre o PDF no leitor padrão
+            return r
         if rota == "/api/ensaio/salvar":
             return salvar_ensaio(b, int(corpo.get("id")))
         if rota == "/api/ensaio/abrir":

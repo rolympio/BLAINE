@@ -203,6 +203,8 @@ class Servico:
             tempos = self._medir(t, p["medicoes"])
             resultado = calcular_analise(p, tempos)
             resultado.update(rastreio(self.banco, t))
+            serie = self.banco.serie_ativa()  # modo multi teste: a amostra entra na série aberta
+            resultado["serie_id"] = serie["id"] if serie else None
             resultado["id"] = self.banco.salvar_analise(resultado)
             try:  # pasta do ensaio com PDF e CSV, como no MicroscopiaAI
                 from .ensaios import salvar_ensaio
@@ -258,6 +260,8 @@ def preparar_analise(banco: Banco, dados: Dict[str, Any]) -> Dict[str, Any]:
     cal = banco.calibracao_ativa(faixa)
     if not cal:
         raise ValueError("A faixa %d não tem calibração. Calibre ou importe o histórico antes." % faixa)
+    if not str(dados.get("nome") or "").strip():
+        raise ValueError("Informe o nome / lote da amostra. Sem nome, a análise fica difícil de achar no histórico.")
     p = {
         "faixa": faixa, "calibracao": cal,
         "nome": str(dados.get("nome") or "").strip(), "observacao": str(dados.get("observacao") or "").strip(),
