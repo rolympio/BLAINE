@@ -5,6 +5,7 @@ Como o app antigo, a porta só fica aberta durante a operação.
 """
 
 import json
+import logging
 import threading
 import time
 import uuid
@@ -16,6 +17,8 @@ from .banco import Banco
 from .equipamentos import driver
 from .protocolo import AdaptadorAusente, ErroTorre, Torre
 from .simulador import TorreSimulada
+
+LOG = logging.getLogger("pelletlab_blaine")
 
 SIMULADOR = "SIMULADOR"
 
@@ -201,6 +204,12 @@ class Servico:
             resultado = calcular_analise(p, tempos)
             resultado.update(rastreio(self.banco, t))
             resultado["id"] = self.banco.salvar_analise(resultado)
+            try:  # pasta do ensaio com PDF e CSV, como no MicroscopiaAI
+                from .ensaios import salvar_ensaio
+                resultado["ensaio"] = salvar_ensaio(self.banco, resultado["id"])
+            except Exception as e:  # noqa: BLE001 - a análise já está salva no banco
+                LOG.exception("falha ao gravar a pasta do ensaio")
+                resultado["ensaio_erro"] = str(e)
             t.resultado = resultado
             t.mensagem = "Análise concluída."
 

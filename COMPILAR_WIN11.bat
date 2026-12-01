@@ -5,7 +5,7 @@ rem ---------------------------------------------------------------------------
 rem  Gera dist\instalador\PelletLabBlaine-Setup-<versao>.exe, pronto para levar a outro PC.
 rem  1. ambiente de build (Python 3.12 x64 via "py -3.12"), testes
 rem  2. PyInstaller + autoteste do executavel (--teste-abertura)
-rem  3. driver CP210x da Silicon Labs (baixado uma vez para empacotamento\driver\CP210x)
+rem  3. driver CP210x (obrigatorio): copiado do DriverStore deste PC, ou do zip da silabs.com em Downloads
 rem  4. logotipo (recursos\logo_vale.png, BLAINE_LOGO ou o do MicroscopiaAI) e ..\legado (materiais e historico)
 rem  5. Inno Setup 6 (instalado pelo winget se faltar) -> instalador
 rem  Variaveis opcionais: BLAINE_VENV_BUILD, BLAINE_LOGO (caminho do logo_vale.png)
@@ -36,18 +36,25 @@ echo Versao: %VERSAO%
 echo === 3/5 Driver CP210x ===
 if exist "empacotamento\driver\CP210x\silabser.inf" goto driver_ok
 if not exist "empacotamento\driver" mkdir "empacotamento\driver"
-rem A silabs.com costuma recusar download por script: aceita o zip baixado pelo navegador
+rem 1o: o driver que ja esta instalado neste PC (o adaptador da torre funciona aqui). O DriverStore e legivel sem admin.
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$d = Get-ChildItem \"$env:WINDIR\System32\DriverStore\FileRepository\" -Directory -Filter 'silabser.inf_*' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if ($d -and (Test-Path (Join-Path $d.FullName 'silabser.inf'))) { New-Item -ItemType Directory -Force 'empacotamento\driver\CP210x' | Out-Null; Copy-Item -Recurse -Force (Join-Path $d.FullName '*') 'empacotamento\driver\CP210x'; Write-Output ('Driver copiado do Windows: ' + $d.Name) }"
+if exist "empacotamento\driver\CP210x\silabser.inf" goto driver_ok
+rem 2o: zip baixado pelo navegador (a silabs.com costuma recusar download por script)
 set "ZIPDRV="
 if exist "empacotamento\driver\CP210x_Universal_Windows_Driver.zip" set "ZIPDRV=empacotamento\driver\CP210x_Universal_Windows_Driver.zip"
-if not defined ZIPDRV if exist "%USERPROFILE%\Downloads\CP210x_Universal_Windows_Driver.zip" set "ZIPDRV=%USERPROFILE%\Downloads\CP210x_Universal_Windows_Driver.zip"
+if not defined ZIPDRV for /f "delims=" %%Z in ('dir /b /o-d "%USERPROFILE%\Downloads\CP210x_Universal_Windows_Driver*.zip" 2^>nul') do if not defined ZIPDRV set "ZIPDRV=%USERPROFILE%\Downloads\%%Z"
 if defined ZIPDRV copy /y "%ZIPDRV%" "empacotamento\driver\cp210x.zip" >nul
 if defined ZIPDRV echo Usando o driver baixado: %ZIPDRV%
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$ProgressPreference='SilentlyContinue'; if (-not (Test-Path 'empacotamento\driver\cp210x.zip')) { try { Invoke-WebRequest -UseBasicParsing 'https://www.silabs.com/documents/public/software/CP210x_Universal_Windows_Driver.zip' -OutFile 'empacotamento\driver\cp210x.zip' } catch { exit 1 } }; Expand-Archive -Force 'empacotamento\driver\cp210x.zip' 'empacotamento\driver\extraido'; $inf = Get-ChildItem 'empacotamento\driver\extraido' -Recurse -Filter silabser.inf | Select-Object -First 1; if (-not $inf) { exit 1 }; New-Item -ItemType Directory -Force 'empacotamento\driver\CP210x' | Out-Null; Copy-Item -Recurse -Force (Join-Path $inf.DirectoryName '*') 'empacotamento\driver\CP210x'"
 if not exist "empacotamento\driver\CP210x\silabser.inf" (
-  echo AVISO: driver CP210x nao baixado. O instalador sai SEM o driver.
-  echo        Baixe CP210x_Universal_Windows_Driver.zip em silabs.com pelo navegador ^(fica em Downloads^) e rode de novo.
+  echo FALHA: driver CP210x nao encontrado. O driver de comunicacao e obrigatorio no instalador.
+  echo        Ligue o adaptador da torre neste PC uma vez ^(o Windows instala o driver^) ou baixe
+  echo        CP210x_Universal_Windows_Driver.zip em silabs.com pelo navegador ^(fica em Downloads^) e rode de novo.
+  exit /b 1
 )
 :driver_ok
+dir /b "empacotamento\driver\CP210x\*.cat" >nul 2>&1 || (echo FALHA: driver CP210x sem o arquivo .cat de assinatura. & exit /b 1)
+echo Driver CP210x incluido.
 
 echo === 4/5 Logotipo ===
 if not exist "recursos" mkdir "recursos"

@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlparse
 from . import __version__
 from .banco import PADRAO_FABRICA, Banco, pasta_dados
 from .equipamentos import listar_modelos
+from .ensaios import pasta_do_ensaio, pasta_ensaios, salvar_ensaio
 from .exportar import exportar
 from .protocolo import ErroTorre
 from .servico import SIMULADOR, Servico, listar_portas
@@ -53,7 +54,8 @@ def rotear(est: Estado, metodo: str, rota: str, consulta: Dict[str, str], corpo:
             return {"app": NOME_APP, "versao": __version__, "config": b.config(), "materiais": b.materiais(),
                     "calibracoes": faixas, "pasta_dados": pasta_dados(), "equipamento": b.equipamento(),
                     "equipamentos": b.equipamentos(), "modelos": listar_modelos(),
-                    "padrao_fabrica": PADRAO_FABRICA, "logo": _logo(b)}
+                    "padrao_fabrica": PADRAO_FABRICA, "logo": _logo(b),
+                    "pasta_ensaios": pasta_ensaios(b.config())}
         if rota == "/api/portas":
             return {"portas": listar_portas(), "simulador": SIMULADOR}
         if rota == "/api/trabalho":
@@ -146,6 +148,17 @@ def rotear(est: Estado, metodo: str, rota: str, consulta: Dict[str, str], corpo:
         if rota == "/api/exportar":
             formato = "csv" if corpo.get("formato") == "csv" else "xlsx"
             return {"arquivo": exportar(b, formato, filtros_historico(corpo.get("filtros") or {}))}
+        if rota == "/api/ensaio/salvar":
+            return salvar_ensaio(b, int(corpo.get("id")))
+        if rota == "/api/ensaio/abrir":
+            if corpo.get("id"):
+                pasta = pasta_do_ensaio(b, int(corpo["id"])) or salvar_ensaio(b, int(corpo["id"]))["pasta"]
+            else:
+                pasta = pasta_ensaios(b.config())
+                os.makedirs(pasta, exist_ok=True)
+            if hasattr(os, "startfile"):
+                os.startfile(pasta)  # noqa: S606 - pasta local do próprio app
+            return {"pasta": pasta}
         if rota == "/api/abrir-pasta":
             alvo = corpo.get("pasta") or pasta_dados()
             if hasattr(os, "startfile") and os.path.isdir(alvo):

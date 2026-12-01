@@ -60,6 +60,7 @@ CONFIG_PADRAO = {
     "cabecalho_2": "",
     "logo": "",
     "usar_logo": "1",
+    "pasta_ensaios": "",
 }
 
 

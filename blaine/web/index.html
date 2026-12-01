@@ -187,6 +187,7 @@ tr.suspeita td:first-child{box-shadow:inset 3px 0 0 var(--alerta)}
         <button class="btn pri grande" id="bMedir">Iniciar medição</button>
         <button class="btn perigo grande" id="bCancelarMed" style="display:none">Cancelar</button>
         <div id="mMsg"></div>
+        <div class="botoes" id="mEnsaio" style="display:none"><button class="btn peq" id="bMedPasta">Abrir pasta do ensaio (PDF e CSV)</button></div>
       </div>
 
       <div class="painel-resultado col">
@@ -260,6 +261,7 @@ tr.suspeita td:first-child{box-shadow:inset 3px 0 0 var(--alerta)}
         <div class="cartao filtros" id="relBotoes" style="width:min(860px,100%)">
           <button class="btn pri" id="bRelPdf">Gerar PDF</button>
           <button class="btn" id="bRelImprimir">Imprimir</button>
+          <button class="btn" id="bRelPasta">Abrir pasta do ensaio</button>
           <button class="btn" id="bReusar">Medir de novo com estes parâmetros</button>
           <button class="btn perigo" id="bExcluirAnalise" style="margin-left:auto">Excluir do histórico</button>
         </div>
@@ -283,6 +285,7 @@ tr.suspeita td:first-child{box-shadow:inset 3px 0 0 var(--alerta)}
           <span class="nota" id="hTotal" style="margin:0 0 0 auto"></span>
           <button class="btn" id="bExportarXlsx">Exportar Excel</button>
           <button class="btn" id="bExportar">Exportar CSV</button>
+          <button class="btn" id="bHistPasta">Pasta dos ensaios</button>
         </div>
         <div class="tabela-caixa" style="flex:1">
           <table><thead id="hCab"><tr><th data-ordem="data">Data</th><th data-ordem="faixa">Faixa</th><th class="n" data-ordem="numero">Nº</th><th data-ordem="nome">Nome</th><th data-ordem="observacao">Observação</th><th data-ordem="tipo">Material</th><th class="n" data-ordem="densidade">ρ (g/cm³)</th><th class="n" data-ordem="massa_g">m (g)</th><th class="n" data-ordem="porosidade">e</th><th class="n" data-ordem="temperatura_c">T (°C)</th><th class="n">Tempo (s)</th><th class="n" data-ordem="blaine">Blaine</th><th></th></tr></thead>
@@ -356,6 +359,14 @@ tr.suspeita td:first-child{box-shadow:inset 3px 0 0 var(--alerta)}
             <button class="btn" id="bRestProcurar" style="display:none">Procurar…</button><button class="btn perigo" id="bRestaurar">Restaurar</button></div>
           <div id="copiaMsg"></div>
           <div class="nota">A cópia leva análises, calibrações, equipamentos, materiais e configurações. Ao restaurar, o banco atual é guardado antes em "copias".</div>
+        </div>
+        <div class="cartao">
+          <h3>Pasta dos ensaios</h3>
+          <div class="nota">Cada análise concluída é salva automaticamente numa pasta própria, com o relatório em PDF e os dados em CSV.</div>
+          <div class="filtros" style="margin-top:8px"><input type="text" id="cfgEnsaios" style="flex:1;font-family:var(--mono);font-size:11.5px">
+            <button class="btn" id="bEnsProcurar" style="display:none">Procurar…</button></div>
+          <div class="botoes"><button class="btn peq" id="bEnsSalvar">Salvar local</button><button class="btn peq" id="bEnsAbrir">Abrir pasta</button></div>
+          <div id="ensMsg"></div>
         </div>
         <div class="cartao">
           <h3>Dados</h3>
@@ -437,6 +448,7 @@ async function carregarEstado() {
   }
   if (!$("mOper").value) $("mOper").value = c.operador || "";
   $("cfgLogo").value = EST.logo || ""; $("cfgCab1").value = c.cabecalho_1 || "Diretoria de Pelotização - Gerência Enga. Processo e Sustentabilidade - Planta Piloto da Pelotização";
+  $("cfgEnsaios").value = EST.pasta_ensaios || "";
   $("cfgCab2").value = c.cabecalho_2 || "Laboratório de Ensaios Físicos - Superfície Específica Blaine";
   const eq = EST.equipamento;
   $("eqAtivo").innerHTML = EST.equipamentos.map((e) => `<option value="${e.id}">${esc(e.nome)}</option>`).join("");
@@ -556,6 +568,7 @@ $("bMedir").addEventListener("click", async () => {
     return msg("mMsg", fim.estado === "cancelado" ? "alerta" : "erro-msg", fim.mensagem);
   }
   mostrarResultado(fim.resultado);
+  mostrarEnsaio(fim.resultado);
   carregarUltimas();
   api("GET", "/api/analise?id=" + fim.resultado.id).then(mostrarRelatorio).catch(() => {});
 });
@@ -569,6 +582,25 @@ function medindo(sim) {
 }
 
 let ultimoResultado = null;
+let ensaioId = null;
+function mostrarEnsaio(r) {
+  ensaioId = r.id;
+  $("mEnsaio").style.display = "";
+  if (r.ensaio) msg("mMsg", "ok-msg", "Ensaio salvo com PDF e CSV em " + r.ensaio.pasta);
+  else if (r.ensaio_erro) msg("mMsg", "alerta", "Análise salva no histórico, mas a pasta do ensaio falhou: " + r.ensaio_erro);
+}
+async function abrirPastaEnsaio(id, onde) {
+  try { const r = await api("POST", "/api/ensaio/abrir", id ? {id} : {}); if (onde) msg(onde, "ok-msg", "Pasta: " + r.pasta); }
+  catch (e) { msg(onde || "mMsg", "erro-msg", e.message); }
+}
+$("bMedPasta").addEventListener("click", () => abrirPastaEnsaio(ensaioId, "mMsg"));
+$("bRelPasta").addEventListener("click", () => relatorioAtual && abrirPastaEnsaio(relatorioAtual.id, "relMsg"));
+$("bHistPasta").addEventListener("click", () => abrirPastaEnsaio(null));
+$("bEnsAbrir").addEventListener("click", () => abrirPastaEnsaio(null, "ensMsg"));
+$("bEnsSalvar").addEventListener("click", async () => {
+  try { await api("POST", "/api/config", {pasta_ensaios: $("cfgEnsaios").value.trim()}); await carregarEstado(); msg("ensMsg", "ok-msg", "Os próximos ensaios vão para " + EST.pasta_ensaios); }
+  catch (e) { msg("ensMsg", "erro-msg", e.message); }
+});
 function mostrarResultado(r) {
   ultimoResultado = r;
   const rejeitado = r.blaine === null || r.blaine === undefined;
@@ -888,10 +920,11 @@ async function importarWinBlaine(arquivo) {
 $("bWbPc").addEventListener("click", () => importarWinBlaine(""));
 $("bWbArq").addEventListener("click", () => { if ($("wbArq").value.trim()) importarWinBlaine($("wbArq").value); });
 $("bWbProcurar").addEventListener("click", async () => { const p = await window.pywebview.api.escolher_reg(); if (p) $("wbArq").value = p; });
-function mostrarBotoesArquivo() { for (const id of ["bLogoProcurar", "bRestProcurar", "bWbProcurar"]) $(id).style.display = ""; }
+function mostrarBotoesArquivo() { for (const id of ["bLogoProcurar", "bRestProcurar", "bWbProcurar", "bEnsProcurar"]) $(id).style.display = ""; }
 if (window.pywebview && window.pywebview.api) mostrarBotoesArquivo();
 window.addEventListener("pywebviewready", mostrarBotoesArquivo);
 $("bLogoProcurar").addEventListener("click", async () => { const p = await window.pywebview.api.escolher_imagem(); if (p) $("cfgLogo").value = p; });
+$("bEnsProcurar").addEventListener("click", async () => { const p = await window.pywebview.api.escolher_pasta(); if (p) $("cfgEnsaios").value = p; });
 $("bRestProcurar").addEventListener("click", async () => { const p = await window.pywebview.api.escolher_copia(); if (p) $("restArq").value = p; });
 $("bLogo").addEventListener("click", async () => {
   try { await api("POST", "/api/logo", {arquivo: $("cfgLogo").value}); await carregarEstado(); msg("logoMsg", "ok-msg", "Logotipo aplicado aos relatórios."); }
