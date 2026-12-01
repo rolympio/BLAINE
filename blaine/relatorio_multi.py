@@ -518,7 +518,7 @@ def salvar(banco: Banco, dados: Dict[str, Any]) -> Dict[str, str]:
                 f.write("[InternetShortcut]\nURL=file:///%s\n" % individual.replace("\\", "/"))
     with open(os.path.join(pasta, "Ensaios individuais.txt"), "w", encoding="utf-8-sig") as f:
         f.write("\n".join(linhas_indice) + "\n")
-    nome = "Blaine_" + marca
+    nome = os.path.basename(pasta)  # mesmo nome da pasta: data_hora_serie<nº>_<nome>
     pdf = gerar_pdf(banco, dados, os.path.join(pasta, nome + ".pdf"))
     caminho_csv = os.path.join(pasta, nome + ".csv")
     est = dados["estatisticas"]

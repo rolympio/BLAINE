@@ -134,8 +134,7 @@ def rotear(est: Estado, metodo: str, rota: str, consulta: Dict[str, str], corpo:
                     raise ValueError("O WinBlaine não está configurado neste PC. Use um arquivo .reg exportado do PC antigo.")
             return b.importar_config_winblaine(cfg, origem)
         if rota == "/api/relatorio/pdf":
-            from . import relatorio_pdf
-            caminho = relatorio_pdf.gerar(b, int(corpo.get("id")))
+            caminho = salvar_ensaio(b, int(corpo.get("id")))["pdf"]  # na pasta do ensaio, com o nome da pasta
             if corpo.get("abrir") and hasattr(os, "startfile"):
                 os.startfile(caminho)  # noqa: S606 - abre o PDF no leitor padrão
             return {"arquivo": caminho}

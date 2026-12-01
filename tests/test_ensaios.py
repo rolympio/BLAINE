@@ -26,3 +26,13 @@ def test_ensaio_grava_pdf_e_csv_na_pasta(tmp_path, monkeypatch):
     assert "1780" in linhas[1] and any(l and l[0] == "Time 0" for l in linhas)
     assert pasta_do_ensaio(b, id_) == r["pasta"]
     assert salvar_ensaio(b, id_)["pasta"] == r["pasta"]  # regravar usa a mesma pasta
+
+
+def test_arquivos_tem_o_nome_da_pasta(tmp_path, monkeypatch):
+    monkeypatch.setenv("BLAINE_DADOS", str(tmp_path / "dados"))
+    b = Banco(str(tmp_path / "b.db"))
+    id_ = _analise(b)
+    r = salvar_ensaio(b, id_)
+    base = os.path.basename(r["pasta"])
+    assert os.path.basename(r["pdf"]) == base + ".pdf" and os.path.basename(r["csv"]) == base + ".csv"
+    assert base.endswith("_reg%d_PF_moído_1" % id_) and not any(c in base for c in '<>:"/\\|?*')

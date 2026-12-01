@@ -59,7 +59,7 @@ def salvar_ensaio(banco: Banco, analise_id: int) -> Dict[str, str]:
         pasta = os.path.join(pasta_ensaios(banco.config()), instante.strftime("%Y-%m"),
                              "%s_reg%d_%s" % (instante.strftime("%Y%m%d_%H%M%S"), a["id"], _limpo(a.get("nome"))))
     os.makedirs(pasta, exist_ok=True)
-    nome = "Blaine_%s_reg%d" % (_limpo(a.get("nome")), a["id"])
+    nome = os.path.basename(pasta)  # o arquivo leva o mesmo nome da pasta: data_hora_reg<nº>_<amostra>
     pdf = relatorio_pdf.gerar(banco, a["id"], os.path.join(pasta, nome + ".pdf"))
     caminho_csv = os.path.join(pasta, nome + ".csv")
     with open(caminho_csv, "w", newline="", encoding="utf-8-sig") as f:
