@@ -1,0 +1,86 @@
+"""Cálculo de superfície específica Blaine, idêntico ao PC-Blaine Star (WinBlaine).
+
+Conferido contra o app antigo em 01/12/2026 (ver docs/PROTOCOLO_TORRE.md, seções 5c e 5d):
+- constante do aparelho K a partir da calibração com padrão;
+- viscosidade do ar pela tabela ASTM C204;
+- primeira medição (Time 0) descartada quando há mais de uma;
+- tempos truncados em 2 casas decimais;
+- resultado final arredondado para a dezena de cm²/g.
+"""
+
+import math
+from typing import Sequence
+
+
+def viscosidade_ar(temperatura_c: float) -> float:
+    """Viscosidade dinâmica do ar em Pa·s (tabela ASTM C204, linear em °C)."""
+    poise = 0.0001719 + 0.0000005 * temperatura_c
+    return poise * 0.1
+
+
+def porosidade(massa_g: float, densidade: float, volume_cm3: float) -> float:
+    """Porosidade do leito: e = 1 - m / (rho * V)."""
+    return 1.0 - massa_g / (densidade * volume_cm3)
+
+
+def massa_para_porosidade(densidade: float, volume_cm3: float, porosidade_alvo: float) -> float:
+    """Massa de amostra para atingir a porosidade desejada: m = rho * V * (1 - e)."""
+    return densidade * volume_cm3 * (1.0 - porosidade_alvo)
+
+
+def truncar_tempo(segundos: float) -> float:
+    """Trunca para 2 casas decimais, como o app antigo (74,758 s -> 74,75 s)."""
+    return math.floor(round(segundos * 100, 6)) / 100.0
+
+
+def tempo_de_ms(ms: int) -> float:
+    """Converte a resposta da torre (milissegundos) no tempo usado no cálculo."""
+    return truncar_tempo(ms / 1000.0)
+
+
+def tempos_validos(tempos: Sequence[float]) -> list:
+    """Descarta o Time 0 quando há mais de uma medição."""
+    tempos = list(tempos)
+    if not tempos:
+        raise ValueError("nenhum tempo medido")
+    return tempos[1:] if len(tempos) > 1 else tempos
+
+
+def media_tempos(tempos: Sequence[float]) -> float:
+    validos = tempos_validos(tempos)
+    return sum(validos) / len(validos)
+
+
+def _fator_leito(porosidade_e: float, densidade: float) -> float:
+    return math.sqrt(porosidade_e ** 3) / (densidade * (1.0 - porosidade_e))
+
+
+def constante_aparelho(
+    superficie_padrao: float,
+    densidade_padrao: float,
+    porosidade_padrao: float,
+    tempos: Sequence[float],
+    temperatura_c: float,
+) -> float:
+    """K = S0 * rho0 * (1 - e0) * sqrt(0,1 * eta) / (sqrt(e0^3) * sqrt(t))."""
+    t = media_tempos(tempos)
+    eta = viscosidade_ar(temperatura_c)
+    return superficie_padrao * math.sqrt(0.1 * eta) / (_fator_leito(porosidade_padrao, densidade_padrao) * math.sqrt(t))
+
+
+def superficie_especifica(
+    constante: float,
+    porosidade_e: float,
+    densidade: float,
+    tempos: Sequence[float],
+    temperatura_c: float,
+) -> float:
+    """S = K * sqrt(e^3) * sqrt(t) / (rho * (1 - e) * sqrt(0,1 * eta)), sem arredondar."""
+    t = media_tempos(tempos)
+    eta = viscosidade_ar(temperatura_c)
+    return constante * _fator_leito(porosidade_e, densidade) * math.sqrt(t) / math.sqrt(0.1 * eta)
+
+
+def arredondar_blaine(valor: float) -> int:
+    """Arredonda para a dezena de cm²/g (meio para cima), como o relatório antigo."""
+    return int(math.floor(valor / 10.0 + 0.5) * 10)
