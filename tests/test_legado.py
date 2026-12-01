@@ -10,7 +10,7 @@ def test_le_arquivo_do_app_antigo():
     assert arq.calibracao.constante == 2.05164
     assert arq.calibracao.volume_cm3 == 7.95
     r = arq.registros[0]
-    assert (r.numero, r.nome, r.densidade, r.massa_g, r.tempo1_s, r.blaine) == (1, "Ricardo", 5.18, 20.6, 74.75, 1780)
+    assert (r.numero, r.nome, r.densidade, r.massa_g, r.tempo1_s, r.blaine) == (1, "Operador", 5.18, 20.6, 74.75, 1780)
     assert r.data == "2026-11-30"
 
 

@@ -94,3 +94,111 @@ def ler_arquivo(caminho: str, codificacao: str = "latin-1") -> ArquivoLegado:
             tempo2_s=_num(r[12]), blaine=int(r[13]), marcador=r[14],
         ))
     return ArquivoLegado(calibracao, registros)
+
+
+# --- configuração do WinBlaine no registro (HKCU\Software\ZEB\WinBlaine) -------------------
+# Calibration\1..3: DeviceConstant, Date (TDateTime do Delphi), CylinderNumber (dword),
+# CylinderVolume, CylinderDiameter, Density, SpecificSurface, Porosity, Temperature (double).
+# Cements\N: Name (texto) e Density (double).
+CHAVE_WINBLAINE = r"Software\ZEB\WinBlaine"
+_CAMPOS_CAL = {
+    "DeviceConstant": "constante", "CylinderVolume": "volume_cm3", "CylinderDiameter": "diametro_mm",
+    "Density": "densidade_padrao", "SpecificSurface": "superficie_padrao", "Porosity": "porosidade_padrao",
+    "Temperature": "temperatura_c",
+}
+
+
+def _data_delphi(dias: float) -> str:
+    from datetime import date, timedelta
+    return (date(1899, 12, 30) + timedelta(days=int(dias))).isoformat()
+
+
+def _montar_config(chaves: dict) -> dict:
+    """`chaves`: {'Calibration\\\\1': {nome: valor}, 'Cements\\\\0': {...}} com valores já decodificados."""
+    calibracoes, materiais = {}, []
+    for chave, valores in chaves.items():
+        partes = chave.split("\\")
+        if len(partes) == 2 and partes[0] == "Calibration" and partes[1].isdigit():
+            if "DeviceConstant" not in valores:
+                continue
+            c = {destino: float(valores[origem]) for origem, destino in _CAMPOS_CAL.items() if origem in valores}
+            c["cilindro"] = str(int(valores.get("CylinderNumber", 0))) if valores.get("CylinderNumber") else ""
+            c["data"] = _data_delphi(valores["Date"]) if valores.get("Date") else "1900-01-01"
+            calibracoes[int(partes[1])] = c
+        elif len(partes) == 2 and partes[0] == "Cements" and partes[1].isdigit():
+            nome = str(valores.get("Name") or "").strip()
+            if nome and valores.get("Density"):
+                materiais.append((nome, float(valores["Density"])))
+    return {"calibracoes": calibracoes, "materiais": materiais}
+
+
+def ler_registro_reg(caminho: str) -> dict:
+    """Lê um arquivo .reg exportado do WinBlaine (regedit, UTF-16 ou ANSI)."""
+    import struct
+
+    with open(caminho, "rb") as f:
+        bruto = f.read()
+    texto = bruto.decode("utf-16") if bruto[:2] in (b"\xff\xfe", b"\xfe\xff") else bruto.decode("latin-1")
+    texto = texto.replace("\\\r\n  ", "").replace("\\\n  ", "")
+    chaves, atual = {}, None
+    for linha in texto.splitlines():
+        linha = linha.strip()
+        if linha.startswith("[") and linha.endswith("]"):
+            caminho_chave = linha[1:-1]
+            marca = "\\ZEB\\WinBlaine\\"
+            atual = caminho_chave.split(marca, 1)[1] if marca in caminho_chave else None
+            if atual is not None:
+                chaves.setdefault(atual, {})
+        elif atual is not None and linha.startswith('"') and "=" in linha:
+            nome, valor = linha.split("=", 1)
+            nome = nome.strip('"')
+            if valor.startswith("hex:"):
+                dados = bytes(int(x, 16) for x in valor[4:].split(",") if x)
+                chaves[atual][nome] = struct.unpack("<d", dados)[0] if len(dados) == 8 else None
+            elif valor.startswith("dword:"):
+                chaves[atual][nome] = int(valor[6:], 16)
+            elif valor.startswith('"'):
+                chaves[atual][nome] = valor[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+    return _montar_config(chaves)
+
+
+def ler_registro_windows() -> dict:
+    """Lê a configuração do WinBlaine instalado neste PC. Vazio se não houver (ou fora do Windows)."""
+    try:
+        import struct
+        import winreg
+    except ImportError:
+        return {"calibracoes": {}, "materiais": []}
+    chaves = {}
+
+    def ler(sub: str):
+        try:
+            k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, CHAVE_WINBLAINE + "\\" + sub)
+        except OSError:
+            return
+        valores, i = {}, 0
+        while True:
+            try:
+                nome, valor, tipo = winreg.EnumValue(k, i)
+            except OSError:
+                break
+            if tipo == winreg.REG_BINARY and len(valor) == 8:
+                valor = struct.unpack("<d", valor)[0]
+            valores[nome] = valor
+            i += 1
+        sub_i = 0
+        filhos = []
+        while True:
+            try:
+                filhos.append(winreg.EnumKey(k, sub_i))
+            except OSError:
+                break
+            sub_i += 1
+        winreg.CloseKey(k)
+        chaves[sub] = valores
+        for f in filhos:
+            ler(sub + "\\" + f)
+
+    ler("Calibration")
+    ler("Cements")
+    return _montar_config(chaves)
