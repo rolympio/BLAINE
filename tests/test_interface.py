@@ -66,7 +66,7 @@ def test_pagina_tem_nome_do_app(app):
 
 def test_medicao_simulada_grava_com_rastreabilidade(app, banco):
     banco.salvar_calibracao(CAL)
-    banco.salvar_config({"operador": "Ricardo"})
+    banco.salvar_config({"operador": "Operador"})
     codigo, t = app("POST", "/api/medir", {"faixa": 1, "nome": "PF-01", "tipo": "Pellet feed", "densidade": "3,15",
                                            "massa_g": "12,52", "temperatura_c": "22", "medicoes": 3})
     assert codigo == 200, t
@@ -76,7 +76,7 @@ def test_medicao_simulada_grava_com_rastreabilidade(app, banco):
     assert r["tempos"] == [74.63, 75.06, 75.09]
     assert r["blaine"] is not None and r["avisos"] == []
     _, a = app("GET", "/api/analise?id=%d" % r["id"])
-    assert a["operador"] == "Ricardo" and a["porta"] == "SIMULADOR" and a["tempos_ms"] == [74631, 75065, 75092]
+    assert a["operador"] == "Operador" and a["porta"] == "SIMULADOR" and a["tempos_ms"] == [74631, 75065, 75092]
     assert a["calibracao"]["constante"] == 2.0474 and a["versao_app"]
 
 

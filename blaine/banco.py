@@ -77,7 +77,7 @@ ORDENS = {
 }
 
 
-# Dados da tela do WinBlaine no PC do Ricardo (prints de 01/12/2026, Range 3, e-Correction off).
+# Dados da tela do WinBlaine no PC do laboratório (prints de 01/12/2026, Range 3, e-Correction off).
 # K 2,04740 foi conferido contra a captura serial (tempos 74631/75065/75092 ms, Time 0 descartado).
 PADRAO_FABRICA = {
     "cilindro": "373", "volume_cm3": 7.95, "diametro_mm": 18.5,
@@ -456,7 +456,7 @@ class Banco:
         """Na primeira abertura, grava os dados da tela do WinBlaine (prints de 01/12/2026) no equipamento 1.
 
         A configuração do registro do WinBlaine (deste PC ou de um .reg) entra só por pedido,
-        pelo cartão "Trazer dados do WinBlaine": no PC do Ricardo ela foi recalibrada com pellet feed.
+        pelo cartão "Trazer dados do WinBlaine": no PC do laboratório ela foi recalibrada com pellet feed.
         """
         if self.config().get("padrao_fabrica") == "1":
             return None

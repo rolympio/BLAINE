@@ -89,17 +89,17 @@ def test_suspeitos_exigem_avaliacao_do_operador(tmp_path, monkeypatch):
     assert [x["id"] for x in r["avaliar"]] == [fora] and "mediana" in r["avaliar"][0]["motivos"][0]
     assert b.serie_ativa()  # não encerrou sem avaliação
     # repetir: continua aberta e a amostra sai do relatório
-    r = rotear(Est, "POST", "/api/serie/encerrar", {}, {"id": s["id"], "confirmado_por": "Ricardo",
+    r = rotear(Est, "POST", "/api/serie/encerrar", {}, {"id": s["id"], "confirmado_por": "Operador",
                                                          "decisoes": [{"id": fora, "decisao": "repetir"}]})
     assert r["repetir"][0]["id"] == fora and b.serie_ativa()
     novo = _a(b, "S-3", 2050, [70.0, 70.2, 70.4])
     r = rotear(Est, "POST", "/api/serie/encerrar", {}, {"id": s["id"]})
     assert [x["id"] for x in r["avaliar"]] == [novo]
-    r = rotear(Est, "POST", "/api/serie/encerrar", {}, {"id": s["id"], "confirmado_por": "Ricardo",
+    r = rotear(Est, "POST", "/api/serie/encerrar", {}, {"id": s["id"], "confirmado_por": "Operador",
                                                          "decisoes": [{"id": novo, "decisao": "manter"}]})
     assert r["relatorio"] and not b.serie_ativa()
     texto = open(r["relatorio"]["csv"], encoding="utf-8-sig").read()
-    assert "mantida" in texto and "retirada para repetir" in texto and "Ricardo" in texto
+    assert "mantida" in texto and "retirada para repetir" in texto and "Operador" in texto
     from blaine import relatorio_multi
     d = relatorio_multi.montar(b, serie_id=s["id"])
     assert [a["id"] for a in d["analises"]] == [ok1, ok1 + 1, novo] and d["retiradas"][0]["id"] == fora

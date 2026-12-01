@@ -145,4 +145,4 @@ Em 01/12/2026 o app antigo aceitou Time 1 = 74,93 s e Time 2 = 0,15 s, fez a mé
 
 ## 11. Medição sem o recipiente [Certo]
 
-Confirmado pelo Ricardo: a 3ª medição de 01/12 às 09:51 (Brasília) foi feita **sem o recipiente na torre**. A torre encerrou o ciclo após exatamente 60 s e devolveu 0,152 s. O app novo já recusa esse tempo (abaixo de 5 s) e o aviso cita "cilindro vazio ou sem recipiente".
+Confirmado pelo operador: a 3ª medição de 01/12 às 09:51 (Brasília) foi feita **sem o recipiente na torre**. A torre encerrou o ciclo após exatamente 60 s e devolveu 0,152 s. O app novo já recusa esse tempo (abaixo de 5 s) e o aviso cita "cilindro vazio ou sem recipiente".
