@@ -28,15 +28,24 @@ echo === 2/5 Executavel ===
 "dist\PelletLabBlaine\PelletLabBlaine.exe" --teste-abertura > dist\autoteste.txt 2>&1
 type dist\autoteste.txt
 findstr /c:"teste-abertura OK" dist\autoteste.txt >nul || (echo FALHA no autoteste. & exit /b 1)
-for /f "usebackq delims=" %%V in (`"%PY%" -c "import blaine; print(blaine.__version__)"`) do set "VERSAO=%%V"
+"%PY%" -c "import blaine; print(blaine.__version__)" > dist\versao.txt
+set /p VERSAO=<dist\versao.txt
+if not defined VERSAO (echo FALHA ao ler a versao. & exit /b 1)
+echo Versao: %VERSAO%
 
 echo === 3/5 Driver CP210x ===
 if exist "empacotamento\driver\CP210x\silabser.inf" goto driver_ok
 if not exist "empacotamento\driver" mkdir "empacotamento\driver"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing 'https://www.silabs.com/documents/public/software/CP210x_Universal_Windows_Driver.zip' -OutFile 'empacotamento\driver\cp210x.zip'; Expand-Archive -Force 'empacotamento\driver\cp210x.zip' 'empacotamento\driver\extraido'; $inf = Get-ChildItem 'empacotamento\driver\extraido' -Recurse -Filter silabser.inf | Select-Object -First 1; if (-not $inf) { exit 1 }; New-Item -ItemType Directory -Force 'empacotamento\driver\CP210x' | Out-Null; Copy-Item -Recurse -Force (Join-Path $inf.DirectoryName '*') 'empacotamento\driver\CP210x'"
+rem A silabs.com costuma recusar download por script: aceita o zip baixado pelo navegador
+set "ZIPDRV="
+if exist "empacotamento\driver\CP210x_Universal_Windows_Driver.zip" set "ZIPDRV=empacotamento\driver\CP210x_Universal_Windows_Driver.zip"
+if not defined ZIPDRV if exist "%USERPROFILE%\Downloads\CP210x_Universal_Windows_Driver.zip" set "ZIPDRV=%USERPROFILE%\Downloads\CP210x_Universal_Windows_Driver.zip"
+if defined ZIPDRV copy /y "%ZIPDRV%" "empacotamento\driver\cp210x.zip" >nul
+if defined ZIPDRV echo Usando o driver baixado: %ZIPDRV%
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ProgressPreference='SilentlyContinue'; if (-not (Test-Path 'empacotamento\driver\cp210x.zip')) { try { Invoke-WebRequest -UseBasicParsing 'https://www.silabs.com/documents/public/software/CP210x_Universal_Windows_Driver.zip' -OutFile 'empacotamento\driver\cp210x.zip' } catch { exit 1 } }; Expand-Archive -Force 'empacotamento\driver\cp210x.zip' 'empacotamento\driver\extraido'; $inf = Get-ChildItem 'empacotamento\driver\extraido' -Recurse -Filter silabser.inf | Select-Object -First 1; if (-not $inf) { exit 1 }; New-Item -ItemType Directory -Force 'empacotamento\driver\CP210x' | Out-Null; Copy-Item -Recurse -Force (Join-Path $inf.DirectoryName '*') 'empacotamento\driver\CP210x'"
 if not exist "empacotamento\driver\CP210x\silabser.inf" (
   echo AVISO: driver CP210x nao baixado. O instalador sai SEM o driver.
-  echo        Baixe CP210x_Universal_Windows_Driver.zip em silabs.com e extraia em empacotamento\driver\CP210x
+  echo        Baixe CP210x_Universal_Windows_Driver.zip em silabs.com pelo navegador ^(fica em Downloads^) e rode de novo.
 )
 :driver_ok
 
@@ -64,6 +73,12 @@ set "ISCC="
 if exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
 if exist "%ProgramFiles%\Inno Setup 6\ISCC.exe" set "ISCC=%ProgramFiles%\Inno Setup 6\ISCC.exe"
 if exist "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" set "ISCC=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
+if not defined ISCC if exist "%LOCALAPPDATA%\MicroscopiaAI\compilacao-dupla\runtimes\InnoSetup\ISCC.exe" set "ISCC=%LOCALAPPDATA%\MicroscopiaAI\compilacao-dupla\runtimes\InnoSetup\ISCC.exe"
+if not defined ISCC for /f "delims=" %%I in ('where ISCC.exe 2^>nul') do if not defined ISCC set "ISCC=%%I"
+if not defined ISCC (
+  powershell -NoProfile -Command "$k='HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1','HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1','HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1'; foreach($c in $k){ $l=(Get-ItemProperty $c -ErrorAction SilentlyContinue).InstallLocation; if($l -and (Test-Path (Join-Path $l 'ISCC.exe'))){ Join-Path $l 'ISCC.exe'; break } }" > dist\iscc.txt
+  set /p ISCC=<dist\iscc.txt
+)
 if not defined ISCC (
   echo Inno Setup 6 ausente: instalando pelo winget...
   winget install -e --id JRSoftware.InnoSetup --accept-source-agreements --accept-package-agreements
