@@ -142,3 +142,7 @@ Em 01/12/2026 o app antigo aceitou Time 1 = 74,93 s e Time 2 = 0,15 s, fez a mé
 - Com isso, das 1174 análises sem problema de tempo, **1145 (97,5%) batem exatamente** e as outras 29 diferem uma dezena (arredondamento dos tempos gravados com 2 casas). Uma (141222.mb3 nº 8) difere 40 cm²/g; provavelmente foi medida com outra calibração.
 - 94 registros suspeitos: 84 com tempos abaixo de 5 s e 9 com repetições que diferem mais de 1%.
 - Importador: `python -m blaine.importar <pasta> <saida.csv>`.
+
+## 11. Medição sem o recipiente [Certo]
+
+Confirmado pelo Ricardo: a 3ª medição de 01/12 às 09:51 (Brasília) foi feita **sem o recipiente na torre**. A torre encerrou o ciclo após exatamente 60 s e devolveu 0,152 s. O app novo já recusa esse tempo (abaixo de 5 s) e o aviso cita "cilindro vazio ou sem recipiente".

@@ -135,7 +135,7 @@ def problemas_nos_tempos(
     problemas = []
     for i, t in enumerate(validos, start=1 if len(tempos) > 1 else 0):
         if t < tempo_minimo:
-            problemas.append(f"Time {i} = {t:.2f} s está abaixo de {tempo_minimo:.0f} s (cilindro vazio?)")
+            problemas.append(f"Time {i} = {t:.2f} s está abaixo de {tempo_minimo:.0f} s (cilindro vazio ou sem recipiente?)")
     if len(validos) > 1:
         media = sum(validos) / len(validos)
         dispersao = (max(validos) - min(validos)) / media if media else float("inf")
