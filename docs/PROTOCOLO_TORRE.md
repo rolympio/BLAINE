@@ -111,5 +111,38 @@ Falta confirmar a tabela exata de viscosidade × temperatura que o app usa, e se
 ## 6. Pendências menores (não bloqueiam a etapa 2)
 
 1. e-Correction ligada: só se o laboratório usa.
-2. Significado exato da resposta `3` ao `0x05` e do campo "Residual Distance" (ds).
+2. Significado exato da resposta `3` ao `0x05`.
 3. Balança e impressão serial, se usadas.
+
+## 7. Arquivos de histórico do app antigo (.mb1, .mb2, .mb3) [Certo]
+
+- Uma extensão por faixa de medição: `.mb1` (Range 1), `.mb2` (Range 2), `.mb3` (Range 3).
+- Texto puro, separador `;`, vírgula decimal, linhas terminadas em CR.
+- Linha 1 (calibração): `K; data; nº cilindro; volume; diâmetro; densidade padrão; S padrão; porosidade padrão; temp. calibração;`
+- Cada análise: `1; nº; data; nome; observação; tipo; densidade; massa; ds; porosidade; temp; Time1; Time2; Blaine; flag;`
+- Os tipos de cimento (PZ-HS, PZ, EPZ, HOZ, TRZ, Dreibi, TrHoz, Quarzsand) e as calibrações por faixa ficam no registro, em `HKCU\Software\ZEB\WinBlaine\Cements` e `...\Calibration\`.
+- Leitor: `blaine/legado.py`.
+
+## 8. Validação que o app antigo não faz [Certo]
+
+Em 01/12/2026 o app antigo aceitou Time 1 = 74,93 s e Time 2 = 0,15 s, fez a média (37,54 s) e publicou 1260 cm²/g sem aviso. O registro foi gravado no .mb3. O app novo recusa tempos abaixo de 5 s e repetições que diferem mais de 1% (`calculo.problemas_nos_tempos`).
+
+## 9. Testes do código 3 (01/12/2026, 09:44 a 09:51 de Brasília) [Certo]
+
+- Cilindro vazio, medição direta: a torre **mede**, com tempos de 0,072 a 0,074 s. Não responde "3".
+- Tower Test três vezes seguidas: `0x01` -> `0` em ~2 s, sem "3".
+- Com amostra, medição direta: 74,457 s e 74,926 s; a 3ª medição terminou **exatamente 60 s** após o início, com 0,152 s (é o registro de 1260 cm²/g).
+- O código "3" das 08:31 **não se repetiu**. [Suposição] Não é cilindro vazio; pode ser líquido do manômetro fora do nível ou ciclo anterior ainda ativo.
+
+## 10. Histórico real do laboratório (importado em 01/12/2026) [Certo]
+
+- 1268 análises em 65 arquivos `.mb1/.mb2/.mb3`, de 14/06/2021 a 13/11/2026; 144 tipos cadastrados no registro.
+- O PC legado grava com Windows em inglês: separador `,`, ponto decimal, data mm/dd/aaaa. O leitor detecta os dois formatos.
+- **Distância residual (ds)** decodificada: `V_leito = V + A·ds` na porosidade e correção de altura `sqrt(L0 / (L0 + ds))` no resultado, com `L0 = V / A`.
+- Com isso, das 1174 análises sem problema de tempo, **1145 (97,5%) batem exatamente** e as outras 29 diferem uma dezena (arredondamento dos tempos gravados com 2 casas). Uma (141222.mb3 nº 8) difere 40 cm²/g; provavelmente foi medida com outra calibração.
+- 94 registros suspeitos: 84 com tempos abaixo de 5 s e 9 com repetições que diferem mais de 1%.
+- Importador: `python -m blaine.importar <pasta> <saida.csv>`.
+
+## 11. Medição sem o recipiente [Certo]
+
+Confirmado pelo Ricardo: a 3ª medição de 01/12 às 09:51 (Brasília) foi feita **sem o recipiente na torre**. A torre encerrou o ciclo após exatamente 60 s e devolveu 0,152 s. O app novo já recusa esse tempo (abaixo de 5 s) e o aviso cita "cilindro vazio ou sem recipiente".
