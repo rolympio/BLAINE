@@ -270,3 +270,17 @@ def test_copia_de_seguranca_e_restauracao(banco, tmp_path, monkeypatch):
         (tmp_path / "x.db").write_bytes(b"")
         outro.restaurar(str(tmp_path / "x.db"))
     outro.fechar()
+
+
+def test_migracao_traz_materiais_e_historico_sem_calibracao_do_reg(banco, tmp_path):
+    import shutil
+
+    pasta = tmp_path / "legado"
+    pasta.mkdir()
+    (pasta / "zeb.reg").write_bytes(b"\xff\xfe" + REG.replace("\n", "\r\n").encode("utf-16-le"))
+    shutil.copy(os.path.join(DADOS, "teste01.mb3"), pasta / "teste01.mb3")
+    banco.semear_primeira_vez()
+    r = banco.migrar_legado([str(tmp_path / "nao_existe"), str(pasta)])
+    assert r["materiais"] == 1 and r["historico"]["importadas"] > 0
+    assert banco.calibracao_ativa(3)["constante"] == 2.0474  # o .reg não traz calibração
+    assert banco.migrar_legado([str(pasta)]) is None

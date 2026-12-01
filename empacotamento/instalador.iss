@@ -16,6 +16,9 @@
 #if FileExists(AddBackslash(SourcePath) + "driver\CP210x\silabser.inf")
   #define TemDriver
 #endif
+#if DirExists(AddBackslash(SourcePath) + "..\recursos\legado")
+  #define TemLegado
+#endif
 #if FileExists(AddBackslash(SourcePath) + "..\recursos\logo_vale.png")
   #define TemLogo
 #endif
@@ -56,6 +59,9 @@ Name: "atalho_area"; Description: "Criar atalho na área de trabalho"; GroupDesc
 Source: "{#Origem}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 #ifdef TemLogo
 Source: "..\recursos\logo_vale.png"; DestDir: "{app}\recursos"; Flags: ignoreversion
+#endif
+#ifdef TemLegado
+Source: "..\recursos\legado\*"; DestDir: "{app}\recursos\legado"; Flags: ignoreversion recursesubdirs createallsubdirs
 #endif
 #ifdef TemDriver
 Source: "driver\CP210x\*"; DestDir: "{app}\driver\CP210x"; Flags: ignoreversion recursesubdirs createallsubdirs

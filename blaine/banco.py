@@ -55,6 +55,7 @@ CONFIG_PADRAO = {
     "temperatura_c": "22",
     "tempos_simulador": "[74631, 75065, 75092]",
     "padrao_fabrica": "0",
+    "migracao_legado": "0",
     "cabecalho_1": "",
     "cabecalho_2": "",
     "logo": "",
@@ -397,6 +398,24 @@ class Banco:
             criadas = 1
         self.salvar_config({"padrao_fabrica": "1", "faixa": str(c["faixa"])})
         return {"calibracoes": criadas}
+
+    def migrar_legado(self, pastas: List[str]) -> Optional[Dict[str, Any]]:
+        """Uma vez: materiais dos .reg do WinBlaine (sem as calibrações) e histórico dos .mb* encontrados."""
+        if self.config().get("migracao_legado") == "1":
+            return None
+        pasta = next((p for p in pastas if p and os.path.isdir(p)), None)
+        if not pasta:
+            return None
+        resumo: Dict[str, Any] = {"pasta": pasta, "materiais": 0, "historico": None}
+        for nome in sorted(os.listdir(pasta)):
+            if nome.lower().endswith(".reg"):
+                cfg = legado.ler_registro_reg(os.path.join(pasta, nome))
+                resumo["materiais"] += self.importar_config_winblaine({"materiais": cfg["materiais"]})["materiais"]
+        from .importar import arquivos
+        if arquivos(pasta):
+            resumo["historico"] = self.importar_legado(pasta)
+        self.salvar_config({"migracao_legado": "1"})
+        return resumo
 
     # --- importação do app antigo ---------------------------------------------
     def importar_legado(self, pasta: str) -> Dict[str, Any]:

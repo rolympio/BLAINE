@@ -118,6 +118,17 @@ def teste_abertura() -> int:
 
     pasta = tempfile.mkdtemp(prefix="pelletlab_teste_")
     banco = Banco(os.path.join(pasta, "teste.db"))
+    try:
+        resumo = banco.migrar_legado(pastas_legado())
+        if resumo:
+            LOG.info("migração do WinBlaine: %s", resumo)
+    except Exception:  # noqa: BLE001
+        LOG.exception("falha na migração do WinBlaine")
+    try:
+        from .relatorio_pdf import caminho_logo
+        LOG.info("logotipo do relatório: %s", caminho_logo(banco.config(), procurar=True))
+    except Exception:  # noqa: BLE001
+        LOG.exception("falha ao procurar o logotipo")
     srv, token = criar_servidor(0, banco)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = "http://127.0.0.1:%d" % srv.server_address[1]
@@ -136,6 +147,16 @@ def teste_abertura() -> int:
         srv.shutdown()
         srv.server_close()
         banco.fechar()
+
+
+def pastas_legado():
+    """Onde procurar os dados do WinBlaine na primeira abertura (instalador, pasta de dados, projeto)."""
+    raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    pastas = [os.path.join(pasta_dados(), "recursos", "legado")]
+    if getattr(sys, "frozen", False):
+        pastas.append(os.path.join(os.path.dirname(sys.executable), "recursos", "legado"))
+    pastas += [os.path.join(raiz, "recursos", "legado"), os.path.join(os.path.dirname(raiz), "legado")]
+    return pastas
 
 
 class ApiJanela:
@@ -190,6 +211,17 @@ def abrir(navegador: bool = False) -> int:
             LOG.info("dados iniciais do WinBlaine gravados: %s", resumo)
     except Exception:  # noqa: BLE001 - não impede abrir o programa
         LOG.exception("falha ao gravar os dados iniciais")
+    try:
+        resumo = banco.migrar_legado(pastas_legado())
+        if resumo:
+            LOG.info("migração do WinBlaine: %s", resumo)
+    except Exception:  # noqa: BLE001
+        LOG.exception("falha na migração do WinBlaine")
+    try:
+        from .relatorio_pdf import caminho_logo
+        LOG.info("logotipo do relatório: %s", caminho_logo(banco.config(), procurar=True))
+    except Exception:  # noqa: BLE001
+        LOG.exception("falha ao procurar o logotipo")
     srv, token = criar_servidor(0, banco)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = "http://127.0.0.1:%d/?t=%s" % (srv.server_address[1], token)

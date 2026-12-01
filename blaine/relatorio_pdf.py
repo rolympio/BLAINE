@@ -22,8 +22,27 @@ VERDE_CELULA = (204, 255, 204)
 NOME_LOGO = "logo_vale.png"
 
 
-def caminho_logo(config: Optional[Dict[str, str]] = None) -> Optional[str]:
-    """Logotipo: caminho configurado, pasta de dados, pasta do executável ou pasta do pacote."""
+def _logo_do_microscopiaai() -> Optional[str]:
+    """O MicroscopiaAI instalado (ou compilado) leva o logo_vale.png: reaproveita o mesmo arquivo."""
+    import glob
+
+    bases = [os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "MicroscopiaAI Studio"),
+             os.path.join(os.environ.get("ProgramFiles", ""), "MicroscopiaAI Studio"),
+             r"D:\AI\MicroscopiaAI", r"D:\Projetos\MicroscopiaAI"]
+    for base in bases:
+        if base and os.path.isdir(base):
+            for padrao in ("**/recursos/" + NOME_LOGO, "**/" + NOME_LOGO):
+                achados = glob.glob(os.path.join(base, padrao), recursive=True)
+                if achados:
+                    return achados[0]
+    return None
+
+
+def caminho_logo(config: Optional[Dict[str, str]] = None, procurar: bool = False) -> Optional[str]:
+    """Logotipo: caminho configurado, pasta de dados, pasta do executável ou pasta do pacote.
+
+    Com `procurar`, se não achar, copia o logo do MicroscopiaAI para a pasta de dados.
+    """
     candidatos = []
     if config and config.get("logo"):
         candidatos.append(config["logo"])
@@ -32,7 +51,18 @@ def caminho_logo(config: Optional[Dict[str, str]] = None) -> Optional[str]:
         candidatos.append(os.path.join(os.path.dirname(sys.executable), "recursos", NOME_LOGO))
         candidatos.append(os.path.join(getattr(sys, "_MEIPASS", ""), "recursos", NOME_LOGO))
     candidatos.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "recursos", NOME_LOGO))
-    return next((c for c in candidatos if c and os.path.isfile(c)), None)
+    candidatos.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "recursos", NOME_LOGO))
+    achado = next((c for c in candidatos if c and os.path.isfile(c)), None)
+    if achado or not procurar:
+        return achado
+    origem = _logo_do_microscopiaai()
+    if not origem:
+        return None
+    import shutil
+    destino = os.path.join(pasta_dados(), "recursos", NOME_LOGO)
+    os.makedirs(os.path.dirname(destino), exist_ok=True)
+    shutil.copyfile(origem, destino)
+    return destino
 
 
 def _fontes():

@@ -6,7 +6,7 @@ rem  Gera dist\instalador\PelletLabBlaine-Setup-<versao>.exe, pronto para levar 
 rem  1. ambiente de build (Python 3.12 x64 via "py -3.12"), testes
 rem  2. PyInstaller + autoteste do executavel (--teste-abertura)
 rem  3. driver CP210x da Silicon Labs (baixado uma vez para empacotamento\driver\CP210x)
-rem  4. logotipo (recursos\logo_vale.png, BLAINE_LOGO ou o do MicroscopiaAI)
+rem  4. logotipo (recursos\logo_vale.png, BLAINE_LOGO ou o do MicroscopiaAI) e ..\legado (materiais e historico)
 rem  5. Inno Setup 6 (instalado pelo winget se faltar) -> instalador
 rem  Variaveis opcionais: BLAINE_VENV_BUILD, BLAINE_LOGO (caminho do logo_vale.png)
 rem ---------------------------------------------------------------------------
@@ -47,6 +47,16 @@ if not exist "recursos\logo_vale.png" if exist "D:\Projetos\MicroscopiaAI\engine
 if not exist "recursos\logo_vale.png" (
   echo AVISO: logo_vale.png nao encontrado. Copie-o para recursos\logo_vale.png ou defina BLAINE_LOGO.
   echo        Sem ele, o instalador sai sem logotipo ^(da para escolher depois no programa^).
+)
+
+echo === Dados do WinBlaine (materiais e historico) ===
+if exist "..\legado" (
+  if not exist "recursos\legado" mkdir "recursos\legado"
+  copy /y "..\legado\*.reg" "recursos\legado\" >nul 2>&1
+  if exist "..\legado\Resultados Blaine" xcopy /e /i /y /q "..\legado\Resultados Blaine" "recursos\legado\Resultados Blaine" >nul
+  echo Incluidos: ..\legado ^(materiais do .reg e historico .mb^)
+) else (
+  echo AVISO: pasta ..\legado nao encontrada: o instalador sai sem materiais e historico do WinBlaine.
 )
 
 echo === 5/5 Instalador ===
