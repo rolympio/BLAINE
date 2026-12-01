@@ -11,6 +11,7 @@ import logging
 import os
 import sys
 import threading
+import time
 import urllib.request
 import webbrowser
 from logging.handlers import RotatingFileHandler
@@ -21,6 +22,83 @@ from .servidor import NOME_APP, criar_servidor
 
 LOG = logging.getLogger("pelletlab_blaine")
 TITULO_JANELA = "%s %s" % (NOME_APP, __version__)
+ICONE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "recursos", "pelletlab.ico")
+COR_BARRA = "#0e1a31"        # mesma cor do topo da interface (.topo), como no MicroscopiaAI
+COR_TEXTO_BARRA = "#e6edf7"
+COR_BORDA_BARRA = "#22365a"
+
+
+def _janela_deste_processo(titulo: str) -> int:
+    """Janela visível deste processo com o título (outra instância aberta não é afetada)."""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    pid_atual, achados = os.getpid(), []
+    tipo_enum = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def visitar(h, _):
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        if pid.value == pid_atual and user32.IsWindowVisible(h):
+            buf = ctypes.create_unicode_buffer(256)
+            user32.GetWindowTextW(h, buf, 256)
+            if buf.value == titulo:
+                achados.append(h)
+        return True
+
+    user32.EnumWindows(tipo_enum(visitar), 0)
+    return achados[0] if achados else 0
+
+
+def _icone_janela(hwnd) -> None:
+    import ctypes
+
+    if not os.path.isfile(ICONE):
+        return
+    user32 = ctypes.windll.user32
+    user32.LoadImageW.restype = ctypes.c_void_p
+    user32.LoadImageW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+    user32.SendMessageW.restype = ctypes.c_void_p
+    user32.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
+    for tipo, mx, my in ((1, 11, 12), (0, 49, 50)):  # ICON_BIG (SM_CXICON) e ICON_SMALL (SM_CXSMICON)
+        h = user32.LoadImageW(None, ICONE, 1, user32.GetSystemMetrics(mx), user32.GetSystemMetrics(my), 0x10)
+        if h:
+            user32.SendMessageW(hwnd, 0x80, ctypes.c_void_p(tipo), ctypes.c_void_p(h))
+
+
+def _barra_de_titulo(titulo: str) -> None:
+    """Barra de título nativa na cor do app (Windows 11: DWMWA_CAPTION_COLOR; Windows 10: modo escuro)."""
+    if not sys.platform.startswith("win"):
+        return
+    import ctypes
+
+    try:
+        dwm = ctypes.windll.dwmapi
+        hwnd = 0
+        for _ in range(50):
+            hwnd = _janela_deste_processo(titulo)
+            if hwnd:
+                break
+            time.sleep(0.1)
+        if not hwnd:
+            LOG.warning("barra de título: janela não encontrada")
+            return
+        _icone_janela(hwnd)
+
+        def cor(h):
+            return ctypes.c_int(int(h[1:3], 16) | (int(h[3:5], 16) << 8) | (int(h[5:7], 16) << 16))
+
+        def ajustar(atributo, valor):
+            v = valor if isinstance(valor, ctypes.c_int) else ctypes.c_int(valor)
+            return dwm.DwmSetWindowAttribute(hwnd, atributo, ctypes.byref(v), ctypes.sizeof(v))
+
+        res = dict(modo_escuro=ajustar(20, 1), cor_barra=ajustar(35, cor(COR_BARRA)),
+                   cor_texto=ajustar(36, cor(COR_TEXTO_BARRA)), cor_borda=ajustar(34, cor(COR_BORDA_BARRA)))
+        LOG.info("barra de título: %s", {k: hex(v & 0xFFFFFFFF) for k, v in res.items()})
+    except Exception:  # noqa: BLE001 - cosmético: nunca impede abrir
+        LOG.exception("barra de título")
 
 
 def configurar_log() -> str:
@@ -77,6 +155,18 @@ class ApiJanela:
         r = self._janela.create_file_dialog(webview.FOLDER_DIALOG) if self._janela else None
         return r[0] if r else ""
 
+    def _abrir(self, tipos):
+        import webview
+
+        r = self._janela.create_file_dialog(webview.OPEN_DIALOG, file_types=tipos) if self._janela else None
+        return r[0] if r else ""
+
+    def escolher_imagem(self):
+        return self._abrir(("Imagens (*.png;*.jpg;*.jpeg)",))
+
+    def escolher_copia(self):
+        return self._abrir(("Cópia do PelletLab Blaine (*.db)", "Todos os arquivos (*.*)"))
+
     def escolher_reg(self):
         import webview
 
@@ -114,8 +204,11 @@ def abrir(navegador: bool = False) -> int:
             try:
                 api = ApiJanela()
                 api._janela = webview.create_window(TITULO_JANELA, url, js_api=api, width=1440, height=900,
-                                                   min_size=(1100, 700), background_color="#0b1220")
-                webview.start(private_mode=True)
+                                                    min_size=(1100, 700), background_color="#0b1220")
+                # o pywebview redefine o ícone ao mostrar a janela: cor e ícone vão depois do evento 'shown'
+                api._janela.events.shown += lambda *_: threading.Thread(
+                    target=_barra_de_titulo, args=(TITULO_JANELA,), daemon=True).start()
+                webview.start(private_mode=True, icon=ICONE if os.path.isfile(ICONE) else None)
                 return 0
             except Exception:  # noqa: BLE001 - WebView2 ausente: usa o navegador
                 LOG.exception("janela WebView2 falhou: abrindo no navegador")

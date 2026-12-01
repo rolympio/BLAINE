@@ -4,3 +4,7 @@ __pycache__/
 *.spm
 build/
 dist/
+blaine/recursos/logo_vale.png
+recursos/logo_vale.png
+empacotamento/driver/
+recursos/

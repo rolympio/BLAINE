@@ -30,6 +30,11 @@ class Estado:
         self.token = token
 
 
+def _logo(b: Banco) -> str:
+    from .relatorio_pdf import caminho_logo
+    return caminho_logo(b.config()) or ""
+
+
 def filtros_historico(q: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "texto": q.get("texto", ""), "faixa": int(q["faixa"]) if q.get("faixa") else None,
@@ -48,7 +53,7 @@ def rotear(est: Estado, metodo: str, rota: str, consulta: Dict[str, str], corpo:
             return {"app": NOME_APP, "versao": __version__, "config": b.config(), "materiais": b.materiais(),
                     "calibracoes": faixas, "pasta_dados": pasta_dados(), "equipamento": b.equipamento(),
                     "equipamentos": b.equipamentos(), "modelos": listar_modelos(),
-                    "padrao_fabrica": PADRAO_FABRICA}
+                    "padrao_fabrica": PADRAO_FABRICA, "logo": _logo(b)}
         if rota == "/api/portas":
             return {"portas": listar_portas(), "simulador": SIMULADOR}
         if rota == "/api/trabalho":
@@ -118,6 +123,26 @@ def rotear(est: Estado, metodo: str, rota: str, consulta: Dict[str, str], corpo:
                 if not cfg["calibracoes"] and not cfg["materiais"]:
                     raise ValueError("O WinBlaine não está configurado neste PC. Use um arquivo .reg exportado do PC antigo.")
             return b.importar_config_winblaine(cfg, origem)
+        if rota == "/api/relatorio/pdf":
+            from . import relatorio_pdf
+            caminho = relatorio_pdf.gerar(b, int(corpo.get("id")))
+            if corpo.get("abrir") and hasattr(os, "startfile"):
+                os.startfile(caminho)  # noqa: S606 - abre o PDF no leitor padrão
+            return {"arquivo": caminho}
+        if rota == "/api/logo":
+            import shutil
+            from . import relatorio_pdf
+            origem = str(corpo.get("arquivo") or "").strip().strip('"')
+            if not os.path.isfile(origem) or not origem.lower().endswith((".png", ".jpg", ".jpeg")):
+                raise ValueError("Escolha uma imagem PNG ou JPG.")
+            pasta = os.path.join(pasta_dados(), "recursos")
+            os.makedirs(pasta, exist_ok=True)
+            shutil.copyfile(origem, os.path.join(pasta, relatorio_pdf.NOME_LOGO))
+            return {"logo": relatorio_pdf.caminho_logo(b.config())}
+        if rota == "/api/copia":
+            return {"arquivo": b.copia_de_seguranca()}
+        if rota == "/api/restaurar":
+            return b.restaurar(str(corpo.get("arquivo") or "").strip().strip('"'))
         if rota == "/api/exportar":
             formato = "csv" if corpo.get("formato") == "csv" else "xlsx"
             return {"arquivo": exportar(b, formato, filtros_historico(corpo.get("filtros") or {}))}
@@ -171,6 +196,13 @@ class Manipulador(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if url.path.startswith("/api/"):
             return self._api("GET")
+        if url.path == "/logo.png":
+            from .relatorio_pdf import caminho_logo
+            logo = caminho_logo(self.est.banco.config())
+            if not logo:
+                return self._responder(404, b"sem logo", "text/plain")
+            with open(logo, "rb") as f:
+                return self._responder(200, f.read(), "image/jpeg" if logo.lower().endswith((".jpg", ".jpeg")) else "image/png")
         nome = "index.html" if url.path in ("/", "/index.html") else url.path.lstrip("/")
         caminho = os.path.normpath(os.path.join(WEB, nome))
         if not caminho.startswith(WEB) or not os.path.isfile(caminho):

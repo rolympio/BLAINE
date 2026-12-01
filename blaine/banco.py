@@ -55,6 +55,10 @@ CONFIG_PADRAO = {
     "temperatura_c": "22",
     "tempos_simulador": "[74631, 75065, 75092]",
     "padrao_fabrica": "0",
+    "cabecalho_1": "",
+    "cabecalho_2": "",
+    "logo": "",
+    "usar_logo": "1",
 }
 
 
@@ -114,6 +118,38 @@ class Banco:
                 from .equipamentos import MODELO_PADRAO
                 self._con.execute("INSERT INTO equipamentos(id, nome, modelo, criado_em) VALUES (1, ?, ?, ?)",
                                   ("Torre PC-Blaine Star", MODELO_PADRAO, agora()))
+
+    def copia_de_seguranca(self, destino: Optional[str] = None) -> str:
+        """Cópia completa do banco (análises, calibrações, equipamentos, materiais, configuração)."""
+        if not destino:
+            pasta = os.path.join(pasta_dados(), "copias")
+            os.makedirs(pasta, exist_ok=True)
+            destino = os.path.join(pasta, "pelletlab_blaine_%s.db" % datetime.now().strftime("%Y%m%d_%H%M%S"))
+        alvo = sqlite3.connect(destino)
+        with self._trava:
+            self._con.backup(alvo)
+        alvo.close()
+        return destino
+
+    def restaurar(self, origem: str) -> Dict[str, int]:
+        """Substitui o banco atual por uma cópia (antes, guarda uma cópia do atual em 'copias')."""
+        if not os.path.isfile(origem):
+            raise ValueError("Arquivo não encontrado: %s" % origem)
+        fonte = sqlite3.connect(origem)
+        try:
+            tabelas = {r[0] for r in fonte.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if not {"analises", "calibracoes", "config"} <= tabelas:
+                raise ValueError("O arquivo não é uma cópia de segurança do PelletLab Blaine.")
+            pasta = os.path.join(os.path.dirname(self.caminho), "copias")
+            os.makedirs(pasta, exist_ok=True)
+            self.copia_de_seguranca(os.path.join(pasta, "antes_de_restaurar_%s.db" % datetime.now().strftime("%Y%m%d_%H%M%S")))
+            with self._trava:
+                fonte.backup(self._con)
+                self._con.executescript(ESQUEMA)
+        finally:
+            fonte.close()
+        return {"analises": self._uma("SELECT COUNT(*) AS n FROM analises")["n"],
+                "calibracoes": self._uma("SELECT COUNT(*) AS n FROM calibracoes")["n"]}
 
     def fechar(self) -> None:
         self._con.close()

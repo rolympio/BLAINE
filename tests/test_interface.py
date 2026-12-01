@@ -238,3 +238,35 @@ def test_primeira_abertura_traz_a_tela_do_winblaine(banco):
     assert banco.config()["faixa"] == "3"
     k = calculo.constante_aparelho(3500, 2.65, 0.50, CALIBRACAO_INICIAL["tempos"], 22.0)
     assert k == pytest.approx(2.04740, rel=2e-4)  # mesma tolerância do teste de paridade (2,04733)
+
+
+def test_relatorio_pdf_e_logo(app, banco, tmp_path):
+    from blaine import relatorio_pdf
+
+    banco.semear_primeira_vez()
+    p = sv.preparar_analise(banco, {"faixa": 3, "nome": "PF", "densidade": 5.18, "massa_g": 20.6, "temperatura_c": 22})
+    id_ = banco.salvar_analise(sv.calcular_analise(p, [6.50, 6.53, 6.55]))
+    caminho = relatorio_pdf.gerar(banco, id_, str(tmp_path / "r.pdf"))
+    with open(caminho, "rb") as f:
+        assert f.read(5) == b"%PDF-"
+    from PIL import Image
+    Image.new("RGB", (120, 40), "blue").save(tmp_path / "logo.png")
+    codigo, r = app("POST", "/api/logo", {"arquivo": str(tmp_path / "logo.png")})
+    assert codigo == 200 and r["logo"].endswith("logo_vale.png")
+    codigo, r = app("POST", "/api/relatorio/pdf", {"id": id_})
+    assert codigo == 200 and os.path.isfile(r["arquivo"])
+
+
+def test_copia_de_seguranca_e_restauracao(banco, tmp_path, monkeypatch):
+    monkeypatch.setenv("BLAINE_DADOS", str(tmp_path))
+    banco.importar_legado(DADOS)
+    n = banco.analises()["total"]
+    copia = banco.copia_de_seguranca(str(tmp_path / "copia.db"))
+    outro = Banco(str(tmp_path / "novo.db"))
+    assert outro.analises()["total"] == 0
+    r = outro.restaurar(copia)
+    assert r["analises"] == n and outro.analises()["total"] == n
+    with pytest.raises(ValueError):
+        (tmp_path / "x.db").write_bytes(b"")
+        outro.restaurar(str(tmp_path / "x.db"))
+    outro.fechar()
