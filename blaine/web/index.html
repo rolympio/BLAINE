@@ -96,6 +96,9 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 tbody tr{cursor:pointer} tbody tr:hover{background:#13213b}
 tr.suspeita td:first-child{box-shadow:inset 3px 0 0 var(--alerta)}
 .marca-leg{font-size:10.5px;padding:1px 6px;border-radius:6px;background:#22314f;color:var(--fraco)}
+.marca-lit{font-size:10.5px;padding:1px 6px;border-radius:6px;background:rgba(127,178,255,.14);color:var(--azul-claro)}
+tr.sec td{background:#14223c;color:var(--texto);font-weight:650;font-size:11.5px;letter-spacing:.3px;cursor:default}
+tr.sub td{color:var(--fraco);font-size:11px;text-transform:uppercase;letter-spacing:.5px;padding-top:9px;cursor:default}
 .marca-av{font-size:10.5px;padding:1px 6px;border-radius:6px;background:rgba(245,184,75,.14);color:var(--alerta)}
 .historico{display:flex;flex-direction:column;gap:10px;min-height:0}
 .filtros{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -379,7 +382,7 @@ tr.marcada td{background:rgba(47,128,255,.10)}
             <input type="text" id="matDens" placeholder="Densidade" style="width:110px" inputmode="decimal">
             <button class="btn" id="bSalvarMat">Salvar material</button>
           </div>
-          <div class="tabela-caixa" style="max-height:420px"><table><thead><tr><th>Material</th><th class="n">Densidade (g/cm³)</th><th></th></tr></thead><tbody id="matLista"></tbody></table></div>
+          <div class="tabela-caixa" style="max-height:420px"><table><thead><tr><th>Material</th><th class="n">ρ (g/cm³)</th><th class="n">Faixa</th><th>Origem</th><th></th></tr></thead><tbody id="matLista"></tbody></table></div>
         </div>
         <div class="cartao">
           <h3>Relatório (PDF)</h3>
@@ -505,12 +508,19 @@ async function carregarEstado() {
   $("mN").value = c.medicoes;
   $("sTempos").value = JSON.parse(c.tempos_simulador).join("; ");
   const mat = $("mMaterial").value;
-  $("mMaterial").innerHTML = `<option value="">— escolher —</option>` +
-    EST.materiais.map((m) => `<option value="${esc(m.nome)}" data-d="${m.densidade}">${esc(m.nome)} (${num(m.densidade, 2)})</option>`).join("");
+  const lab = EST.materiais.filter((m) => m.origem !== "literatura"), lit = EST.materiais.filter((m) => m.origem === "literatura");
+  const opc = (m) => `<option value="${esc(m.nome)}" data-d="${m.densidade}" data-lit="${m.origem === "literatura" ? 1 : ""}">${esc(m.nome)} (${num(m.densidade, 2)})</option>`;
+  const grupos = [...new Set(lit.map((m) => m.grupo))];
+  $("mMaterial").innerHTML = `<option value="">— escolher —</option>` + (lab.length ? `<optgroup label="Laboratório (densidade medida)">${lab.map(opc).join("")}</optgroup>` : "")
+    + grupos.map((g) => `<optgroup label="Literatura · ${esc(g)}">${lit.filter((m) => m.grupo === g).map(opc).join("")}</optgroup>`).join("");
   $("mMaterial").value = mat;
-  $("matLista").innerHTML = EST.materiais.length ? EST.materiais.map((m) =>
-    `<tr><td>${esc(m.nome)}</td><td class="n">${num(m.densidade, 3)}</td><td><button class="btn peq perigo" data-excluir="${esc(m.nome)}">Excluir</button></td></tr>`).join("")
-    : `<tr><td colspan="3" class="vazio">Nenhum material. Cadastre ou importe o histórico do app antigo.</td></tr>`;
+  const linhaLab = (m) => `<tr><td>${esc(m.nome)}</td><td class="n">${num(m.densidade, 3)}</td><td></td><td><span class="marca-leg">laboratório</span></td><td><button class="btn peq perigo" data-excluir="${esc(m.nome)}">Excluir</button></td></tr>`;
+  const linhaLit = (m) => `<tr title="${esc(m.observacao || "")}"><td>${esc(m.nome)}</td><td class="n">${num(m.densidade, 2)}</td><td class="n">${esc(m.faixa_densidade || "")}</td>
+    <td><span class="marca-lit">literatura</span> <span class="nota" style="margin:0">${esc(m.referencia || "")}</span></td><td><button class="btn peq perigo" data-excluir="${esc(m.nome)}">Excluir</button></td></tr>`;
+  $("matLista").innerHTML = (lab.length ? `<tr class="sec"><td colspan="5">Laboratório (${lab.length}) · densidades medidas</td></tr>` + lab.map(linhaLab).join("")
+      : `<tr><td colspan="5" class="vazio">Nenhum material do laboratório. Cadastre ou importe do app antigo.</td></tr>`)
+    + (lit.length ? `<tr class="sec"><td colspan="5">Literatura (${lit.length}) · densidade de mineral puro ou valor típico, não substitui a densidade medida</td></tr>`
+      + grupos.map((g) => `<tr class="sub"><td colspan="5">${esc(g)}</td></tr>` + lit.filter((m) => m.grupo === g).map(linhaLit).join("")).join("") : "");
   atualizarChip();
   mostrarCalibracaoMedicao();
   atualizarPorosidade();
@@ -541,6 +551,12 @@ $("mFaixa").addEventListener("change", () => { mostrarCalibracaoMedicao(); atual
 $("mMaterial").addEventListener("change", () => {
   const o = $("mMaterial").selectedOptions[0];
   if (o && o.dataset.d) { $("mDens").value = String(o.dataset.d).replace(".", ","); atualizarPorosidade(); }
+  const m = o && EST.materiais.find((x) => x.nome === o.value);
+  if (m && m.origem === "literatura")
+    msg("mMsg", "alerta", `Material da literatura (${m.referencia}${m.faixa_densidade ? ", faixa " + m.faixa_densidade + " g/cm³" : ""}). `
+      + `A densidade de mineral puro não é a densidade real da amostra, que depende do teor e da ganga. Para laudo, use a densidade medida em picnômetro.`
+      + (m.observacao ? " " + m.observacao : ""));
+  else msg("mMsg", "", "");
 });
 for (const id of ["mDens", "mMassa", "mDs"]) $(id).addEventListener("input", atualizarPorosidade);
 $("bMassa").addEventListener("click", () => {

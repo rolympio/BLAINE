@@ -123,11 +123,22 @@ class Banco:
             if "serie_id" not in colunas:  # bancos da 0.4.0: análises passam a poder pertencer a uma série (multi teste)
                 self._con.execute("ALTER TABLE analises ADD COLUMN serie_id INTEGER")
             self._con.execute("CREATE INDEX IF NOT EXISTS ix_analises_serie ON analises(serie_id)")
+            mats = {r[1] for r in self._con.execute("PRAGMA table_info(materiais)")}
+            for col, padrao in (("origem", "laboratório"), ("referencia", ""), ("faixa_densidade", ""), ("grupo", ""), ("observacao", "")):
+                if col not in mats:  # materiais da literatura ficam separados dos do laboratório
+                    self._con.execute("ALTER TABLE materiais ADD COLUMN %s TEXT NOT NULL DEFAULT '%s'" % (col, padrao))
             for col in ("avaliacao", "avaliacao_motivo", "avaliacao_por", "avaliacao_em"):  # avaliação do suspeito pelo operador
                 if col not in colunas:
                     self._con.execute("ALTER TABLE analises ADD COLUMN %s TEXT NOT NULL DEFAULT ''" % col)
             for k, v in CONFIG_PADRAO.items():
                 self._con.execute("INSERT OR IGNORE INTO config VALUES (?, ?)", (k, v))
+            from . import materiais_literatura as lit
+            versao = self._con.execute("SELECT valor FROM config WHERE chave = 'materiais_literatura'").fetchone()
+            if not versao or versao[0] != lit.VERSAO:
+                for nome, dens, faixa, grupo, ref, obs in lit.MATERIAIS:  # nunca sobrescreve material do laboratório
+                    self._con.execute("INSERT OR IGNORE INTO materiais(nome, densidade, origem, referencia, faixa_densidade, grupo, observacao) "
+                                      "VALUES (?, ?, 'literatura', ?, ?, ?, ?)", (nome, dens, ref, faixa, grupo, obs))
+                self._con.execute("INSERT OR REPLACE INTO config VALUES ('materiais_literatura', ?)", (lit.VERSAO,))
             if not self._con.execute("SELECT 1 FROM equipamentos").fetchone():
                 from .equipamentos import MODELO_PADRAO
                 self._con.execute("INSERT INTO equipamentos(id, nome, modelo, criado_em) VALUES (1, ?, ?, ?)",
@@ -228,7 +239,7 @@ class Banco:
 
     # --- materiais ----------------------------------------------------------
     def materiais(self) -> List[Dict[str, Any]]:
-        return self._todas("SELECT * FROM materiais ORDER BY nome COLLATE NOCASE")
+        return self._todas("SELECT * FROM materiais ORDER BY origem = 'literatura', CASE WHEN origem = 'literatura' THEN id END, nome COLLATE NOCASE")
 
     def salvar_material(self, nome: str, densidade: float) -> None:
         nome = (nome or "").strip()
@@ -238,7 +249,8 @@ class Banco:
             raise ValueError("Densidade fora da faixa esperada (0,5 a 25 g/cm³).")
         self._gravar(
             "INSERT INTO materiais(nome, densidade) VALUES (?, ?) "
-            "ON CONFLICT(nome) DO UPDATE SET densidade = excluded.densidade", (nome, float(densidade)))
+            "ON CONFLICT(nome) DO UPDATE SET densidade = excluded.densidade, origem = 'laboratório', referencia = '', "
+            "faixa_densidade = '', grupo = '', observacao = ''", (nome, float(densidade)))
 
     def excluir_material(self, nome: str) -> None:
         self._gravar("DELETE FROM materiais WHERE nome = ?", (nome,))
