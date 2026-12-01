@@ -160,7 +160,15 @@ def rotear(est: Estado, metodo: str, rota: str, consulta: Dict[str, str], corpo:
             return b.iniciar_serie(str(corpo.get("nome") or ""), str(corpo.get("observacao") or ""),
                                    b.config().get("operador", ""))
         if rota == "/api/serie/encerrar":
-            return b.encerrar_serie(int(corpo.get("id")))
+            serie = b.encerrar_serie(int(corpo.get("id")))
+            if serie and serie["analises"]:  # gera na hora o relatório combinado e a pasta da série
+                from . import relatorio_multi
+                try:
+                    serie["relatorio"] = relatorio_multi.salvar(b, relatorio_multi.montar(b, serie_id=serie["id"]))
+                except Exception as e:  # noqa: BLE001 - a série já está encerrada; o relatório pode ser refeito
+                    LOG.exception("falha no relatório da série")
+                    serie["relatorio_erro"] = str(e)
+            return serie
         if rota == "/api/relatorio/multi":
             from . import relatorio_multi
             return relatorio_multi.montar(b, corpo.get("ids"), corpo.get("serie_id"), str(corpo.get("titulo") or ""),
@@ -184,6 +192,13 @@ def rotear(est: Estado, metodo: str, rota: str, consulta: Dict[str, str], corpo:
             if hasattr(os, "startfile"):
                 os.startfile(pasta)  # noqa: S606 - pasta local do próprio app
             return {"pasta": pasta}
+        if rota == "/api/abrir-arquivo":
+            alvo = str(corpo.get("arquivo") or "")
+            if not (os.path.isfile(alvo) and alvo.lower().endswith((".pdf", ".csv"))):
+                raise ValueError("Arquivo não encontrado.")
+            if hasattr(os, "startfile"):
+                os.startfile(alvo)  # noqa: S606 - relatório gerado pelo próprio app
+            return {"ok": True}
         if rota == "/api/abrir-pasta":
             alvo = corpo.get("pasta") or pasta_dados()
             if hasattr(os, "startfile") and os.path.isdir(alvo):

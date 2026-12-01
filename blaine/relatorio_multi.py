@@ -432,14 +432,33 @@ def gerar_pdf(banco: Banco, dados: Dict[str, Any], destino: str) -> str:
 # --- pasta do relatório combinado -------------------------------------------------
 def salvar(banco: Banco, dados: Dict[str, Any]) -> Dict[str, str]:
     """Grava PDF e CSV do relatório combinado numa pasta própria, junto às pastas dos ensaios."""
-    from .ensaios import _limpo, pasta_ensaios
+    import glob
+
+    from .ensaios import _limpo, pasta_do_ensaio, pasta_ensaios
 
     agora = datetime.now()
     serie = dados.get("serie")
     marca = "serie%d_%s" % (serie["id"], _limpo(serie["nome"])) if serie else "combinado_%damostras_%s" % (
         len(dados["analises"]), _limpo(dados["titulo"], 30))
-    pasta = os.path.join(pasta_ensaios(banco.config()), agora.strftime("%Y-%m"), "%s_%s" % (agora.strftime("%Y%m%d_%H%M%S"), marca))
+    base = pasta_ensaios(banco.config())
+    existente = sorted(glob.glob(os.path.join(glob.escape(base), "*", "*_serie%d_*" % serie["id"]))) if serie else []
+    pasta = existente[-1] if existente else os.path.join(base, agora.strftime("%Y-%m"), "%s_%s" % (agora.strftime("%Y%m%d_%H%M%S"), marca))
     os.makedirs(pasta, exist_ok=True)
+    # referência às pastas individuais (que continuam onde estão): índice em texto e atalhos do Windows
+    atalhos = os.path.join(pasta, "Ensaios individuais")
+    os.makedirs(atalhos, exist_ok=True)
+    linhas_indice = ["Relatório combinado: %s" % dados["titulo"], "Gerado em %s" % agora.strftime("%d/%m/%Y %H:%M"), ""]
+    for i, a in enumerate(dados["analises"]):
+        individual = pasta_do_ensaio(banco, a["id"])
+        rot = "%02d_%s_reg%d" % (i + 1, _limpo(a.get("nome")), a["id"])
+        linhas_indice.append("%d. %s (registro %d, Blaine %s): %s" % (
+            i + 1, a.get("nome") or "—", a["id"], a.get("blaine") if a.get("blaine") is not None else "recusada",
+            individual or "sem pasta individual (análise importada ou anterior à 0.4.1)"))
+        if individual:
+            with open(os.path.join(atalhos, rot + ".url"), "w", encoding="utf-8") as f:
+                f.write("[InternetShortcut]\nURL=file:///%s\n" % individual.replace("\\", "/"))
+    with open(os.path.join(pasta, "Ensaios individuais.txt"), "w", encoding="utf-8-sig") as f:
+        f.write("\n".join(linhas_indice) + "\n")
     nome = "Blaine_" + marca
     pdf = gerar_pdf(banco, dados, os.path.join(pasta, nome + ".pdf"))
     caminho_csv = os.path.join(pasta, nome + ".csv")

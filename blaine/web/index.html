@@ -1033,9 +1033,21 @@ $("bMultiEncerrar").addEventListener("click", async () => {
   const b = $("bMultiEncerrar");
   if (b.dataset.confirmar !== "1") { b.dataset.confirmar = "1"; b.textContent = "Confirmar encerramento"; setTimeout(() => { b.dataset.confirmar = ""; b.textContent = "Encerrar série"; }, 4000); return; }
   b.dataset.confirmar = ""; b.textContent = "Encerrar série";
-  const s = await api("POST", "/api/serie/encerrar", {id: SERIE.id});
+  msg("multiMsg", "nota", "Encerrando e gerando o relatório da série...");
+  let s;
+  try { s = await api("POST", "/api/serie/encerrar", {id: SERIE.id}); } catch (e) { return msg("multiMsg", "erro-msg", e.message); }
   desenharMulti(null);
-  msg("multiMsg", "ok-msg", `Série "${s.nome}" encerrada com ${s.analises.length} amostra(s). O relatório continua disponível no Histórico (filtro de série).`);
+  if (s.relatorio) {
+    $("multiMsg").innerHTML = `<div class="ok-msg">Série "${esc(s.nome)}" encerrada com ${s.analises.length} amostra(s). Relatório combinado (PDF e CSV) salvo em<br><code>${esc(s.relatorio.pasta)}</code></div>
+      <div class="botoes"><button class="btn pri peq" id="bSeriePasta">Abrir pasta da série</button><button class="btn peq" id="bSeriePdf">Abrir PDF</button><button class="btn peq" id="bSerieVer">Ver relatório</button></div>`;
+    $("bSeriePasta").addEventListener("click", () => api("POST", "/api/abrir-pasta", {pasta: s.relatorio.pasta}));
+    $("bSeriePdf").addEventListener("click", () => api("POST", "/api/abrir-arquivo", {arquivo: s.relatorio.pdf}));
+    $("bSerieVer").addEventListener("click", () => abrirRelatorioMulti({serie_id: s.id}).then(() => { multiPasta = s.relatorio.pasta; }));
+  } else if (s.relatorio_erro) {
+    msg("multiMsg", "alerta", `Série encerrada, mas o relatório falhou: ${s.relatorio_erro}. Gere de novo pelo Histórico (filtro de série).`);
+  } else {
+    msg("multiMsg", "ok-msg", `Série "${s.nome}" encerrada sem amostras.`);
+  }
 });
 
 // ---------- seleção no histórico para relatório combinado

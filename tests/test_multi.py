@@ -52,3 +52,24 @@ def test_api_selecao_e_serie(tmp_path, monkeypatch):
     d = rotear(Est, "POST", "/api/relatorio/multi", {}, {"serie_id": s["id"]})
     assert d["titulo"] == "Lote 7" and len(d["analises"]) == 1
     assert rotear(Est, "GET", "/api/series", {}, {})["series"][0]["n"] == 1
+
+
+def test_encerrar_serie_gera_pasta_com_pdf_csv_e_referencias(tmp_path, monkeypatch):
+    monkeypatch.setenv("BLAINE_DADOS", str(tmp_path))
+    from blaine.ensaios import salvar_ensaio
+    b = Banco(str(tmp_path / "b.db"))
+
+    class Est:
+        banco, servico = b, None
+    s = rotear(Est, "POST", "/api/serie/iniciar", {}, {"nome": "Moagem 3"})
+    ids = [_a(b, "M3-%d" % i, 1700 + 10 * i, [70.0, 70.2, 70.4]) for i in (1, 2)]
+    individuais = [salvar_ensaio(b, i)["pasta"] for i in ids]
+    r = rotear(Est, "POST", "/api/serie/encerrar", {}, {"id": s["id"]})["relatorio"]
+    assert os.path.isfile(r["pdf"]) and os.path.isfile(r["csv"])
+    indice = open(os.path.join(r["pasta"], "Ensaios individuais.txt"), encoding="utf-8-sig").read()
+    assert all(p in indice for p in individuais)
+    assert len(os.listdir(os.path.join(r["pasta"], "Ensaios individuais"))) == 2
+    assert all(os.path.isdir(p) for p in individuais)  # pastas individuais continuam onde estão
+    # gerar de novo o relatório da série reaproveita a mesma pasta
+    from blaine import relatorio_multi
+    assert relatorio_multi.salvar(b, relatorio_multi.montar(b, serie_id=s["id"]))["pasta"] == r["pasta"]
