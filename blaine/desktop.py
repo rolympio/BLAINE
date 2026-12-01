@@ -77,6 +77,13 @@ class ApiJanela:
         r = self._janela.create_file_dialog(webview.FOLDER_DIALOG) if self._janela else None
         return r[0] if r else ""
 
+    def escolher_reg(self):
+        import webview
+
+        tipos = ("Registro do Windows (*.reg)", "Todos os arquivos (*.*)")
+        r = self._janela.create_file_dialog(webview.OPEN_DIALOG, file_types=tipos) if self._janela else None
+        return r[0] if r else ""
+
 
 def abrir(navegador: bool = False) -> int:
     if sys.platform.startswith("win"):
@@ -86,7 +93,14 @@ def abrir(navegador: bool = False) -> int:
         except Exception:  # noqa: BLE001
             pass
     LOG.info("iniciando %s", TITULO_JANELA)
-    srv, token = criar_servidor(0)
+    banco = Banco()
+    try:
+        resumo = banco.semear_primeira_vez()
+        if resumo:
+            LOG.info("configuração do WinBlaine importada: %s", resumo)
+    except Exception:  # noqa: BLE001 - não impede abrir o programa
+        LOG.exception("falha ao ler o registro do WinBlaine")
+    srv, token = criar_servidor(0, banco)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = "http://127.0.0.1:%d/?t=%s" % (srv.server_address[1], token)
     try:

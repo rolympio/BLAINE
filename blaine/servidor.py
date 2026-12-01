@@ -105,6 +105,18 @@ def rotear(est: Estado, metodo: str, rota: str, consulta: Dict[str, str], corpo:
             return {"ok": True}
         if rota == "/api/importar":
             return b.importar_legado(str(corpo.get("pasta") or "").strip().strip('"'))
+        if rota == "/api/importar-winblaine":
+            from . import legado
+            arquivo = str(corpo.get("arquivo") or "").strip().strip('"')
+            if arquivo:
+                if not os.path.isfile(arquivo):
+                    raise ValueError("Arquivo não encontrado: %s" % arquivo)
+                cfg, origem = legado.ler_registro_reg(arquivo), "arquivo .reg do WinBlaine"
+            else:
+                cfg, origem = legado.ler_registro_windows(), "registro WinBlaine"
+                if not cfg["calibracoes"] and not cfg["materiais"]:
+                    raise ValueError("O WinBlaine não está configurado neste PC. Use um arquivo .reg exportado do PC antigo.")
+            return b.importar_config_winblaine(cfg, origem)
         if rota == "/api/exportar":
             formato = "csv" if corpo.get("formato") == "csv" else "xlsx"
             return {"arquivo": exportar(b, formato, filtros_historico(corpo.get("filtros") or {}))}

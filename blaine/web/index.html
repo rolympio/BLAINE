@@ -283,6 +283,14 @@ tr.suspeita td:first-child{box-shadow:inset 3px 0 0 var(--alerta)}
           <div class="nota">Cada equipamento tem sua porta, suas calibrações por faixa e seu histórico. Nº de série só aparece no relatório quando preenchido. Novos modelos de Blaine entram como novos "drivers" após a captura do protocolo deles.</div>
         </div>
         <div class="cartao">
+          <h3>Trazer dados do WinBlaine</h3>
+          <div class="botoes" style="margin-top:0"><button class="btn" id="bWbPc">Do WinBlaine deste PC</button></div>
+          <div class="filtros" style="margin-top:8px"><input type="text" id="wbArq" placeholder="ou arquivo .reg exportado do PC antigo" style="flex:1">
+            <button class="btn" id="bWbProcurar" style="display:none">Procurar…</button><button class="btn" id="bWbArq">Importar .reg</button></div>
+          <div id="wbMsg"></div>
+          <div class="nota">Traz cilindro, volume, diâmetro, padrão, constante e data de cada faixa, e a lista de materiais com densidades, para o equipamento em uso. Nada é sobrescrito: calibrações iguais e materiais já cadastrados são ignorados. Na primeira abertura isso é feito sozinho a partir do WinBlaine deste PC.</div>
+        </div>
+        <div class="cartao">
           <h3>Simulador</h3>
           <div class="campo"><label>Tempos (ms)</label><input type="text" id="sTempos"></div>
           <div class="botoes"><button class="btn peq" id="bSalvarSim">Salvar</button></div>
@@ -602,7 +610,8 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") fecharJane
 
 // ---------- calibração
 function preencherCalibracaoPadrao() {
-  const c = EST.calibracoes[$("cFaixa").value];
+  // faixa sem calibração: usa o cilindro e o padrão de outra faixa como ponto de partida
+  const c = EST.calibracoes[$("cFaixa").value] || EST.calibracoes[1] || EST.calibracoes[2] || EST.calibracoes[3];
   if (!c || $("cVol").value) return atualizarMassaPadrao();
   $("cCil").value = c.cilindro || "";
   $("cVol").value = String(c.volume_cm3).replace(".", ",");
@@ -654,7 +663,7 @@ async function carregarCalibracoes() {
   $("cLista").innerHTML = d.calibracoes.map((c) => `<tr><td>${c.faixa}</td><td>${dataBR(c.data)}</td><td>${esc(c.cilindro)}</td>
     <td class="n">${num(c.constante, 5)}</td><td class="n">${num(c.volume_cm3, 3)}</td><td class="n">${num(c.diametro_mm, 2)}</td>
     <td class="n">${num(c.superficie_padrao, 0)}</td><td class="n">${num(c.densidade_padrao, 2)}</td><td class="n">${num(c.porosidade_padrao, 3)}</td>
-    <td class="n">${num(c.temperatura_c, 1)}</td><td>${c.origem === "legado" ? '<span class="marca-leg">app antigo</span>' : "medida"}</td></tr>`).join("")
+    <td class="n">${num(c.temperatura_c, 1)}</td><td>${c.origem === "legado" ? '<span class="marca-leg">app antigo</span>' : c.origem === "medida" ? "medida" : `<span class="marca-leg">${esc(c.origem)}</span>`}</td></tr>`).join("")
     || `<tr><td colspan="11" class="vazio">Nenhuma calibração.</td></tr>`;
 }
 
@@ -701,7 +710,7 @@ $("bImportar").addEventListener("click", () => {
   $("janela").innerHTML = `<h3 style="margin-top:0">Importar histórico do app antigo</h3>
     <p class="nota" style="font-size:12.5px">Escolha a pasta que contém os arquivos <b>.mb1</b>, <b>.mb2</b> e <b>.mb3</b> do WinBlaine (subpastas incluídas). Cada análise é recalculada e as suspeitas ficam marcadas. Importar de novo a mesma pasta não duplica registros.</p>
     <div class="filtros"><input type="text" id="iPasta" placeholder="ex.: D:\\Projetos\\BLAINE_WIN11\\legado" style="flex:1">
-    ${window.pywebview ? '<button class="btn" id="iEscolher">Procurar…</button>' : ""}</div>
+    ${window.pywebview && window.pywebview.api ? '<button class="btn" id="iEscolher">Procurar…</button>' : ""}</div>
     <div id="iMsg"></div>
     <div class="botoes"><button class="btn pri" id="iIniciar">Importar</button><button class="btn" onclick="fecharJanela()">Fechar</button></div>`;
   $("fundo").classList.add("aberto");
@@ -789,6 +798,19 @@ $("bSalvarEq").addEventListener("click", async () => {
   try { await api("POST", "/api/equipamento", corpo); editandoNovoEq = false; $("cVol").value = ""; await carregarEstado(); carregarPortas(); msg("eqMsg", "ok-msg", "Equipamento salvo."); }
   catch (e) { msg("eqMsg", "erro-msg", e.message); }
 });
+async function importarWinBlaine(arquivo) {
+  msg("wbMsg", "nota", "Importando...");
+  try {
+    const r = await api("POST", "/api/importar-winblaine", {arquivo});
+    msg("wbMsg", "ok-msg", `${r.calibracoes} calibração(ões) e ${r.materiais} material(is) importados.` + (r.avisos.length ? " " + r.avisos.join(" ") : ""));
+    $("cVol").value = ""; await carregarEstado(); carregarCalibracoes();
+  } catch (e) { msg("wbMsg", "erro-msg", e.message); }
+}
+$("bWbPc").addEventListener("click", () => importarWinBlaine(""));
+$("bWbArq").addEventListener("click", () => { if ($("wbArq").value.trim()) importarWinBlaine($("wbArq").value); });
+if (window.pywebview) $("bWbProcurar").style.display = "";
+window.addEventListener("pywebviewready", () => { $("bWbProcurar").style.display = ""; });
+$("bWbProcurar").addEventListener("click", async () => { const p = await window.pywebview.api.escolher_reg(); if (p) $("wbArq").value = p; });
 $("bAbrirPasta").addEventListener("click", () => api("POST", "/api/abrir-pasta", {}));
 
 carregarEstado().catch((e) => { status(e.message); msg("mMsg", "erro-msg", e.message); });

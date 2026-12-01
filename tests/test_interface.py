@@ -178,3 +178,50 @@ def test_api_da_janela_nao_expoe_objetos_ao_pywebview():
     api._janela = object()
     publicos = [n for n in dir(api) if not n.startswith("_")]
     assert all(callable(getattr(api, n)) for n in publicos)
+
+
+REG = r'''Windows Registry Editor Version 5.00
+
+[HKEY_CURRENT_USER\Software\ZEB\WinBlaine\Calibration\1]
+"DeviceConstant"=hex:fe,48,11,19,56,31,00,40
+"Date"=hex:00,00,00,00,c0,a7,e5,40
+"CylinderNumber"=dword:00000175
+"CylinderVolume"=hex:cd,cc,cc,cc,cc,cc,1f,40
+"CylinderDiameter"=hex:00,00,00,00,00,00,f0,3f
+"Density"=hex:33,33,33,33,33,33,05,40
+"SpecificSurface"=hex:00,00,00,00,00,58,ab,40
+"Porosity"=hex:00,00,00,00,00,00,e0,3f
+"Temperature"=hex:00,00,00,00,00,00,34,40
+
+[HKEY_CURRENT_USER\Software\ZEB\WinBlaine\Calibration\3]
+"DeviceConstant"=hex:5b,42,3e,e8,d9,6c,00,40
+"Date"=hex:00,00,00,00,a0,9c,e6,40
+"CylinderNumber"=dword:00000175
+"CylinderVolume"=hex:cd,cc,cc,cc,cc,cc,1f,40
+"CylinderDiameter"=hex:00,00,00,00,00,80,32,40
+"Density"=hex:33,33,33,33,33,33,05,40
+"SpecificSurface"=hex:00,00,00,00,00,58,ab,40
+"Porosity"=hex:00,00,00,00,00,00,e0,3f
+"Temperature"=hex:00,00,00,00,00,00,36,40
+
+[HKEY_CURRENT_USER\Software\ZEB\WinBlaine\Cements\0]
+"Name"="Material A"
+"Density"=hex:c3,f5,28,5c,8f,c2,09,40
+'''
+
+
+def test_importa_configuracao_do_winblaine(banco, tmp_path):
+    from blaine import legado
+
+    arq = tmp_path / "zeb.reg"
+    arq.write_bytes(b"\xff\xfe" + REG.replace("\n", "\r\n").encode("utf-16-le"))
+    cfg = legado.ler_registro_reg(str(arq))
+    assert cfg["calibracoes"][1]["cilindro"] == "373" and cfg["calibracoes"][1]["data"] == "2021-06-03"
+    assert cfg["calibracoes"][3]["constante"] == pytest.approx(2.05315, abs=1e-5)
+    r1 = banco.importar_config_winblaine(cfg)
+    r2 = banco.importar_config_winblaine(cfg)
+    assert (r1["calibracoes"], r1["materiais"]) == (2, 1) and (r2["calibracoes"], r2["materiais"]) == (0, 0)
+    c1 = banco.calibracao_ativa(1)
+    assert c1["volume_cm3"] == pytest.approx(7.95) and c1["diametro_mm"] == pytest.approx(18.5)  # 1,0 mm corrigido
+    assert any("diâmetro" in a for a in r1["avisos"])
+    assert banco.materiais()[0]["densidade"] == pytest.approx(3.22)

@@ -54,6 +54,7 @@ CONFIG_PADRAO = {
     "porosidade_alvo": "0.500",
     "temperatura_c": "22",
     "tempos_simulador": "[74631, 75065, 75092]",
+    "semeado": "0",
 }
 
 
@@ -297,6 +298,47 @@ class Banco:
     def excluir_analise(self, id_: int) -> None:
         """Exclusão lógica: a análise some da lista, mas continua no banco."""
         self._gravar("UPDATE analises SET excluida = 1 WHERE id = ?", (id_,))
+
+    # --- configuração do WinBlaine (registro) ---------------------------------
+    def importar_config_winblaine(self, cfg: Dict[str, Any], origem: str = "registro WinBlaine") -> Dict[str, Any]:
+        """Cria calibrações por faixa e materiais a partir do registro do WinBlaine (sem duplicar)."""
+        eq = self.equipamento()["id"]
+        resumo = {"calibracoes": 0, "materiais": 0, "avisos": []}
+        cals = cfg.get("calibracoes") or {}
+        diametros_bons = [c["diametro_mm"] for c in cals.values() if c.get("diametro_mm", 0) >= 5]
+        for faixa, c in sorted(cals.items()):
+            if int(faixa) not in FAIXAS:
+                continue
+            c = dict(c)
+            if c.get("diametro_mm", 0) < 5 and diametros_bons:
+                resumo["avisos"].append(
+                    "Faixa %s: diâmetro %.2f mm no WinBlaine, trocado por %.2f mm das outras faixas "
+                    "(só afeta a correção de distância residual)." % (faixa, c["diametro_mm"], diametros_bons[0]))
+                c["diametro_mm"] = diametros_bons[0]
+            if self._uma("SELECT id FROM calibracoes WHERE equipamento_id = ? AND faixa = ? AND data = ? "
+                         "AND abs(constante - ?) < 1e-6", (eq, int(faixa), c["data"], c["constante"])):
+                continue
+            c.update(faixa=int(faixa), equipamento_id=eq, origem=origem)
+            self.salvar_calibracao(c)
+            resumo["calibracoes"] += 1
+        for nome, densidade in cfg.get("materiais") or []:
+            if self._uma("SELECT id FROM materiais WHERE nome = ?", (nome,)):
+                continue
+            try:
+                self.salvar_material(nome, densidade)
+                resumo["materiais"] += 1
+            except ValueError:
+                resumo["avisos"].append("Material ignorado: %s (densidade %s)" % (nome, densidade))
+        return resumo
+
+    def semear_primeira_vez(self) -> Optional[Dict[str, Any]]:
+        """Na primeira abertura, traz calibrações e materiais do WinBlaine instalado neste PC."""
+        if self.config().get("semeado") == "1":
+            return None
+        cfg = legado.ler_registro_windows()
+        resumo = self.importar_config_winblaine(cfg) if cfg["calibracoes"] or cfg["materiais"] else None
+        self.salvar_config({"semeado": "1"})
+        return resumo
 
     # --- importação do app antigo ---------------------------------------------
     def importar_legado(self, pasta: str) -> Dict[str, Any]:
