@@ -12,7 +12,7 @@ from typing import Any, Dict, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__
-from .banco import Banco, pasta_dados
+from .banco import PADRAO_FABRICA, Banco, pasta_dados
 from .equipamentos import listar_modelos
 from .exportar import exportar
 from .protocolo import ErroTorre
@@ -47,7 +47,8 @@ def rotear(est: Estado, metodo: str, rota: str, consulta: Dict[str, str], corpo:
             faixas = {str(f): b.calibracao_ativa(f) for f in (1, 2, 3)}
             return {"app": NOME_APP, "versao": __version__, "config": b.config(), "materiais": b.materiais(),
                     "calibracoes": faixas, "pasta_dados": pasta_dados(), "equipamento": b.equipamento(),
-                    "equipamentos": b.equipamentos(), "modelos": listar_modelos()}
+                    "equipamentos": b.equipamentos(), "modelos": listar_modelos(),
+                    "padrao_fabrica": PADRAO_FABRICA}
         if rota == "/api/portas":
             return {"portas": listar_portas(), "simulador": SIMULADOR}
         if rota == "/api/trabalho":

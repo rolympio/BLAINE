@@ -288,7 +288,7 @@ tr.suspeita td:first-child{box-shadow:inset 3px 0 0 var(--alerta)}
           <div class="filtros" style="margin-top:8px"><input type="text" id="wbArq" placeholder="ou arquivo .reg exportado do PC antigo" style="flex:1">
             <button class="btn" id="bWbProcurar" style="display:none">Procurar…</button><button class="btn" id="bWbArq">Importar .reg</button></div>
           <div id="wbMsg"></div>
-          <div class="nota">Traz cilindro, volume, diâmetro, padrão, constante e data de cada faixa, e a lista de materiais com densidades, para o equipamento em uso. Nada é sobrescrito: calibrações iguais e materiais já cadastrados são ignorados. Na primeira abertura isso é feito sozinho a partir do WinBlaine deste PC.</div>
+          <div class="nota">Traz cilindro, volume, diâmetro, padrão, constante e data de cada faixa, e a lista de materiais com densidades, para o equipamento em uso. Nada é sobrescrito: calibrações iguais e materiais já cadastrados são ignorados. Atenção: o WinBlaine deste PC foi recalibrado com pellet feed; o do laboratório tem a faixa 1 com diâmetro 1,0 mm (corrigido na importação).</div>
         </div>
         <div class="cartao">
           <h3>Simulador</h3>
@@ -611,7 +611,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") fecharJane
 // ---------- calibração
 function preencherCalibracaoPadrao() {
   // faixa sem calibração: usa o cilindro e o padrão de outra faixa como ponto de partida
-  const c = EST.calibracoes[$("cFaixa").value] || EST.calibracoes[1] || EST.calibracoes[2] || EST.calibracoes[3];
+  const c = EST.calibracoes[$("cFaixa").value] || EST.calibracoes[3] || EST.calibracoes[1] || EST.calibracoes[2] || EST.padrao_fabrica;
   if (!c || $("cVol").value) return atualizarMassaPadrao();
   $("cCil").value = c.cilindro || "";
   $("cVol").value = String(c.volume_cm3).replace(".", ",");

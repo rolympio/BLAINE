@@ -54,7 +54,7 @@ CONFIG_PADRAO = {
     "porosidade_alvo": "0.500",
     "temperatura_c": "22",
     "tempos_simulador": "[74631, 75065, 75092]",
-    "semeado": "0",
+    "padrao_fabrica": "0",
 }
 
 
@@ -64,6 +64,18 @@ ORDENS = {
     "tipo": "tipo COLLATE NOCASE", "faixa": "faixa", "numero": "numero", "massa_g": "massa_g",
     "porosidade": "porosidade", "temperatura_c": "temperatura_c", "observacao": "observacao COLLATE NOCASE",
 }
+
+
+# Dados da tela do WinBlaine no PC do Ricardo (prints de 01/12/2026, Range 3, e-Correction off).
+# K 2,04740 foi conferido contra a captura serial (tempos 74631/75065/75092 ms, Time 0 descartado).
+PADRAO_FABRICA = {
+    "cilindro": "373", "volume_cm3": 7.95, "diametro_mm": 18.5,
+    "densidade_padrao": 2.65, "superficie_padrao": 3500.0, "porosidade_padrao": 0.50, "temperatura_c": 22.0,
+}
+CALIBRACAO_INICIAL = dict(
+    PADRAO_FABRICA, faixa=3, data="2026-12-01", constante=2.04740, tempos=[74.63, 75.06, 75.09],
+    tempos_ms=[74631, 75065, 75092], massa_padrao_g=10.534, origem="tela do WinBlaine 01/12/2026",
+)
 
 
 def _decodificar(linha: Dict[str, Any]) -> Dict[str, Any]:
@@ -184,7 +196,7 @@ class Banco:
     # --- calibrações --------------------------------------------------------
     def calibracao_ativa(self, faixa: int, equipamento_id: Optional[int] = None) -> Optional[Dict[str, Any]]:
         eq = self.equipamento(equipamento_id)["id"]
-        c = self._uma("SELECT * FROM calibracoes WHERE equipamento_id = ? AND faixa = ? ORDER BY data DESC, id DESC LIMIT 1",
+        c = self._uma("SELECT * FROM calibracoes WHERE equipamento_id = ? AND faixa = ? ORDER BY data DESC, criado_em DESC, id DESC LIMIT 1",
                       (eq, faixa))
         return _decodificar(c) if c else None
 
@@ -332,13 +344,23 @@ class Banco:
         return resumo
 
     def semear_primeira_vez(self) -> Optional[Dict[str, Any]]:
-        """Na primeira abertura, traz calibrações e materiais do WinBlaine instalado neste PC."""
-        if self.config().get("semeado") == "1":
+        """Na primeira abertura, grava os dados da tela do WinBlaine (prints de 01/12/2026) no equipamento 1.
+
+        A configuração do registro do WinBlaine (deste PC ou de um .reg) entra só por pedido,
+        pelo cartão "Trazer dados do WinBlaine": no PC do Ricardo ela foi recalibrada com pellet feed.
+        """
+        if self.config().get("padrao_fabrica") == "1":
             return None
-        cfg = legado.ler_registro_windows()
-        resumo = self.importar_config_winblaine(cfg) if cfg["calibracoes"] or cfg["materiais"] else None
-        self.salvar_config({"semeado": "1"})
-        return resumo
+        eq = self._uma("SELECT * FROM equipamentos WHERE id = 1")
+        c = dict(CALIBRACAO_INICIAL)
+        criadas = 0
+        if eq and not self._uma("SELECT id FROM calibracoes WHERE equipamento_id = 1 AND faixa = ? AND data = ? "
+                                "AND abs(constante - ?) < 1e-6", (c["faixa"], c["data"], c["constante"])):
+            c["equipamento_id"] = 1
+            self.salvar_calibracao(c)
+            criadas = 1
+        self.salvar_config({"padrao_fabrica": "1", "faixa": str(c["faixa"])})
+        return {"calibracoes": criadas}
 
     # --- importação do app antigo ---------------------------------------------
     def importar_legado(self, pasta: str) -> Dict[str, Any]:

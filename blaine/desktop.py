@@ -97,9 +97,9 @@ def abrir(navegador: bool = False) -> int:
     try:
         resumo = banco.semear_primeira_vez()
         if resumo:
-            LOG.info("configuração do WinBlaine importada: %s", resumo)
+            LOG.info("dados iniciais do WinBlaine gravados: %s", resumo)
     except Exception:  # noqa: BLE001 - não impede abrir o programa
-        LOG.exception("falha ao ler o registro do WinBlaine")
+        LOG.exception("falha ao gravar os dados iniciais")
     srv, token = criar_servidor(0, banco)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = "http://127.0.0.1:%d/?t=%s" % (srv.server_address[1], token)

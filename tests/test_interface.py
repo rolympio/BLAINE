@@ -225,3 +225,16 @@ def test_importa_configuracao_do_winblaine(banco, tmp_path):
     assert c1["volume_cm3"] == pytest.approx(7.95) and c1["diametro_mm"] == pytest.approx(18.5)  # 1,0 mm corrigido
     assert any("diâmetro" in a for a in r1["avisos"])
     assert banco.materiais()[0]["densidade"] == pytest.approx(3.22)
+
+
+def test_primeira_abertura_traz_a_tela_do_winblaine(banco):
+    from blaine import calculo
+    from blaine.banco import CALIBRACAO_INICIAL
+
+    assert banco.semear_primeira_vez() == {"calibracoes": 1}
+    assert banco.semear_primeira_vez() is None  # só na primeira vez
+    c = banco.calibracao_ativa(3)
+    assert (c["cilindro"], c["volume_cm3"], c["diametro_mm"], c["constante"]) == ("373", 7.95, 18.5, 2.0474)
+    assert banco.config()["faixa"] == "3"
+    k = calculo.constante_aparelho(3500, 2.65, 0.50, CALIBRACAO_INICIAL["tempos"], 22.0)
+    assert round(k, 5) == 2.04740
