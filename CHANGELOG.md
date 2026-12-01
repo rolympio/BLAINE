@@ -1,7 +1,7 @@
 # Histórico de versões
 
 ## 0.5.5
-- Materiais da literatura (41): minerais de minério de ferro, rochas e produtos típicos, ganga, aditivos da pelotização
+- Materiais da literatura (40): minerais de minério de ferro, rochas e produtos típicos, ganga, aditivos da pelotização
   e referências do Blaine, com densidade, faixa e referência (Handbook of Mineralogy, ASTM C204/NIST SRM 114).
   Ficam separados dos materiais do laboratório, que nunca são sobrescritos. Aviso ao usar: densidade de mineral
   puro não é a da amostra; para laudo, use a medida em picnômetro.
