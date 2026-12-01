@@ -168,3 +168,13 @@ def test_exportar_xlsx_e_csv(banco, tmp_path, monkeypatch):
     assert wb["Análises"].max_row > 1
     with open(c, encoding="utf-8-sig") as f:
         assert f.readline().startswith("Data;")
+
+
+def test_api_da_janela_nao_expoe_objetos_ao_pywebview():
+    # o pywebview percorre os atributos públicos do js_api; a janela exposta ali travou a interface
+    from blaine.desktop import ApiJanela
+
+    api = ApiJanela()
+    api._janela = object()
+    publicos = [n for n in dir(api) if not n.startswith("_")]
+    assert all(callable(getattr(api, n)) for n in publicos)

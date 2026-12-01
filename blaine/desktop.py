@@ -61,14 +61,20 @@ def teste_abertura() -> int:
 
 
 class ApiJanela:
-    """Funções chamadas pela página via window.pywebview.api (só na janela própria)."""
+    """Funções chamadas pela página via window.pywebview.api (só na janela própria).
 
-    janela = None
+    Atenção: o pywebview percorre todos os atributos públicos deste objeto para expô-los ao
+    JavaScript. Guardar a janela num atributo público (sem "_") faz ele percorrer o objeto da
+    janela inteiro e trava a interface ("Não está respondendo"), visto em 01/12/2026.
+    """
+
+    def __init__(self):
+        self._janela = None
 
     def escolher_pasta(self):
         import webview
 
-        r = self.janela.create_file_dialog(webview.FOLDER_DIALOG) if self.janela else None
+        r = self._janela.create_file_dialog(webview.FOLDER_DIALOG) if self._janela else None
         return r[0] if r else ""
 
 
@@ -93,7 +99,7 @@ def abrir(navegador: bool = False) -> int:
         if not navegador:
             try:
                 api = ApiJanela()
-                api.janela = webview.create_window(TITULO_JANELA, url, js_api=api, width=1440, height=900,
+                api._janela = webview.create_window(TITULO_JANELA, url, js_api=api, width=1440, height=900,
                                                    min_size=(1100, 700), background_color="#0b1220")
                 webview.start(private_mode=True)
                 return 0
