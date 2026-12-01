@@ -126,3 +126,10 @@ Falta confirmar a tabela exata de viscosidade × temperatura que o app usa, e se
 ## 8. Validação que o app antigo não faz [Certo]
 
 Em 01/12/2026 o app antigo aceitou Time 1 = 74,93 s e Time 2 = 0,15 s, fez a média (37,54 s) e publicou 1260 cm²/g sem aviso. O registro foi gravado no .mb3. O app novo recusa tempos abaixo de 5 s e repetições que diferem mais de 1% (`calculo.problemas_nos_tempos`).
+
+## 9. Testes do código 3 (01/12/2026, 09:44 a 09:51 de Brasília) [Certo]
+
+- Cilindro vazio, medição direta: a torre **mede**, com tempos de 0,072 a 0,074 s. Não responde "3".
+- Tower Test três vezes seguidas: `0x01` -> `0` em ~2 s, sem "3".
+- Com amostra, medição direta: 74,457 s e 74,926 s; a 3ª medição terminou **exatamente 60 s** após o início, com 0,152 s (é o registro de 1260 cm²/g).
+- O código "3" das 08:31 **não se repetiu**. [Suposição] Não é cilindro vazio; pode ser líquido do manômetro fora do nível ou ciclo anterior ainda ativo.
