@@ -5,11 +5,12 @@ Conferido contra o app antigo em 01/12/2026 (ver docs/PROTOCOLO_TORRE.md, seçõ
 - viscosidade do ar pela tabela ASTM C204;
 - primeira medição (Time 0) descartada quando há mais de uma;
 - tempos truncados em 2 casas decimais;
+- distância residual (ds): aumenta o volume do leito e corrige a altura por sqrt(L0 / (L0 + ds));
 - resultado final arredondado para a dezena de cm²/g.
 """
 
 import math
-from typing import Sequence
+from typing import Optional, Sequence
 
 
 def viscosidade_ar(temperatura_c: float) -> float:
@@ -18,9 +19,36 @@ def viscosidade_ar(temperatura_c: float) -> float:
     return poise * 0.1
 
 
-def porosidade(massa_g: float, densidade: float, volume_cm3: float) -> float:
-    """Porosidade do leito: e = 1 - m / (rho * V)."""
-    return 1.0 - massa_g / (densidade * volume_cm3)
+def area_cilindro_cm2(diametro_mm: float) -> float:
+    return math.pi * (diametro_mm / 20.0) ** 2
+
+
+def porosidade(
+    massa_g: float,
+    densidade: float,
+    volume_cm3: float,
+    distancia_residual_mm: float = 0.0,
+    diametro_mm: Optional[float] = None,
+) -> float:
+    """Porosidade do leito: e = 1 - m / (rho * V_leito).
+
+    Com distância residual (êmbolo que não desce até o fim), o leito fica mais alto:
+    V_leito = V + A * ds. Confirmado em 1172 registros do histórico do app antigo.
+    """
+    volume = volume_cm3
+    if distancia_residual_mm:
+        if diametro_mm is None:
+            raise ValueError("diametro_mm é obrigatório quando há distância residual")
+        volume += area_cilindro_cm2(diametro_mm) * distancia_residual_mm / 10.0
+    return 1.0 - massa_g / (densidade * volume)
+
+
+def fator_distancia_residual(volume_cm3: float, diametro_mm: float, distancia_residual_mm: float) -> float:
+    """Correção de altura do leito: sqrt(L0 / (L0 + ds)), com L0 = V / A (Kozeny: S ~ sqrt(t / L))."""
+    if not distancia_residual_mm:
+        return 1.0
+    l0 = volume_cm3 / area_cilindro_cm2(diametro_mm)
+    return math.sqrt(l0 / (l0 + distancia_residual_mm / 10.0))
 
 
 def massa_para_porosidade(densidade: float, volume_cm3: float, porosidade_alvo: float) -> float:
@@ -74,11 +102,15 @@ def superficie_especifica(
     densidade: float,
     tempos: Sequence[float],
     temperatura_c: float,
+    fator_altura: float = 1.0,
 ) -> float:
-    """S = K * sqrt(e^3) * sqrt(t) / (rho * (1 - e) * sqrt(0,1 * eta)), sem arredondar."""
+    """S = K * sqrt(e^3) * sqrt(t) / (rho * (1 - e) * sqrt(0,1 * eta)) * fator_altura, sem arredondar.
+
+    `fator_altura` vem de fator_distancia_residual() quando o êmbolo não desce até o fim.
+    """
     t = media_tempos(tempos)
     eta = viscosidade_ar(temperatura_c)
-    return constante * _fator_leito(porosidade_e, densidade) * math.sqrt(t) / math.sqrt(0.1 * eta)
+    return constante * _fator_leito(porosidade_e, densidade) * math.sqrt(t) / math.sqrt(0.1 * eta) * fator_altura
 
 
 def arredondar_blaine(valor: float) -> int:

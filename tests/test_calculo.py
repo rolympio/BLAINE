@@ -63,3 +63,17 @@ def test_rejeita_medicao_que_o_app_antigo_aceitou():
 def test_aceita_repeticoes_normais():
     assert calculo.problemas_nos_tempos([74.63, 75.06, 75.09]) == []
     assert calculo.problemas_nos_tempos([74.75]) == []
+
+
+def test_distancia_residual_igual_ao_app_antigo():
+    # Registro real do histórico (28/04/2023): K 2,05096, cilindro 7,95 cm³ / 18,5 mm,
+    # rho 2,11, 8,4 g, ds 13,54 mm, 23 °C, tempos 17,32 / 17,34 s -> app gravou e = 0,6565 e 3830 cm²/g
+    e = calculo.porosidade(8.4, 2.11, 7.95, distancia_residual_mm=13.54, diametro_mm=18.5)
+    assert round(e, 4) == 0.6565
+    fator = calculo.fator_distancia_residual(7.95, 18.5, 13.54)
+    s = calculo.superficie_especifica(2.05096, e, 2.11, [0.0, 17.32, 17.34], 23.0, fator_altura=fator)
+    assert calculo.arredondar_blaine(s) == 3830
+
+
+def test_sem_distancia_residual_nao_muda_nada():
+    assert calculo.fator_distancia_residual(7.95, 18.5, 0.0) == 1.0
